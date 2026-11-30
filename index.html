@@ -11,14 +11,19 @@
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 12% 0,#172c4c 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{max-width:1160px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}.title{font-size:clamp(20px,3vw,28px);font-weight:800}.sub{color:var(--muted);font-size:13px}.pill{border:1px solid #24533b;background:#0c2a20;color:var(--green);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr);gap:16px}.panel{background:linear-gradient(145deg,rgba(23,39,62,.97),rgba(16,27,44,.98));border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 18px 45px #0003}.camera{position:relative;overflow:hidden;background:#030712;border:2px solid #334155;border-radius:14px;aspect-ratio:4/3;display:grid;place-items:center}.camera video,.camera canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.camera canvas{pointer-events:none}.camera-placeholder{padding:22px;text-align:center;color:var(--muted)}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}.btn,select{border:1px solid #415570;background:#1e3350;color:#f8fbff;border-radius:10px;padding:10px 13px;font:inherit}.btn{cursor:pointer;font-weight:700}.btn.primary{background:#1d4ed8;border-color:#3b82f6}.btn.danger{background:#7f1d1d;border-color:#b91c1c}.btn:disabled{opacity:.5;cursor:not-allowed}.status{margin:0 0 12px;padding:11px 12px;border:1px solid #3a4d65;border-radius:11px;background:#101827;color:#cbd5e1}.status.success{border-color:#166534;background:#052e1a;color:#bbf7d0}.status.warn{border-color:#92400e;background:#422006;color:#fde68a}.status.error{border-color:#991b1b;background:#450a0a;color:#fecaca}.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}.stat{background:#0b1526;border:1px solid #283950;border-radius:12px;padding:11px}.stat b{display:block;font-size:25px}.stat span{font-size:12px;color:var(--muted)}.list{display:grid;gap:7px;max-height:420px;overflow:auto}.student{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#0b1526;border:1px solid #283950}.student small{color:var(--muted)}.student .ok{color:var(--green);font-weight:800}.note{margin-top:14px;color:#fcd9a8;background:#3a260f;border:1px solid #80551a;border-radius:12px;padding:12px;font-size:12px}.hidden{display:none!important}.camera-tag{position:absolute;left:10px;top:10px;z-index:2;background:#020617c9;border:1px solid #64748b;color:#e2e8f0;border-radius:8px;padding:5px 8px;font-size:11px}
-.permission-gate{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:18px;background:linear-gradient(145deg,rgba(4,12,25,.97),rgba(15,30,52,.97));text-align:center}
-.permission-card{width:min(100%,480px);padding:22px 20px;border:1px solid #415875;border-radius:18px;background:rgba(13,25,43,.96);box-shadow:0 16px 42px #0008}
+.permission-gate{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:linear-gradient(145deg,rgba(4,12,25,.97),rgba(15,30,52,.97));text-align:center}
+.permission-card{width:min(100%,480px);flex:0 0 auto;margin:auto;padding:22px 20px;border:1px solid #415875;border-radius:18px;background:rgba(13,25,43,.96);box-shadow:0 16px 42px #0008}
+.reference-issues{margin-top:12px;padding:12px;border:1px solid #92400e;border-radius:12px;background:#2b1b0a;color:#fde68a;font-size:12px}
+.reference-issues ul{display:grid;gap:8px;max-height:220px;overflow:auto;margin:9px 0 0;padding-left:20px}
+.reference-issues li{padding-bottom:6px;border-bottom:1px solid #79521c}
+.reference-issues strong{display:block;color:#fff7ed;font-size:13px}
+.reference-issues small{display:block;color:#fcd9a8;margin-top:2px}
 .permission-icon{width:58px;height:58px;margin:0 auto 12px;border-radius:16px;display:grid;place-items:center;background:#17365c;color:#93c5fd;font-size:30px}
 .permission-title{font-size:clamp(18px,2.5vw,23px);font-weight:800;margin-bottom:9px;color:#f8fafc}
 .permission-description{font-size:14px;line-height:1.7;color:#c5d3e5}
 .permission-button{display:block;width:100%;margin-top:18px;padding:13px 16px}
 .permission-footnote{margin-top:10px;font-size:11px;color:#94a3b8}
-@media(max-width:820px){.grid{grid-template-columns:1fr}.wrap{padding:12px}.list{max-height:240px}.panel{padding:12px}}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.wrap{padding:12px}.list{max-height:240px}.panel{padding:12px}.camera{aspect-ratio:auto;height:66vh;height:66dvh;min-height:360px;max-height:680px}.permission-gate{align-items:flex-start;padding:12px}.permission-card{margin:auto 0;padding:18px 15px}.permission-icon{width:50px;height:50px;font-size:25px;margin-bottom:9px}.permission-description{font-size:13px}.permission-button{margin-top:14px}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 </head>
@@ -54,6 +59,7 @@
       <div class="stats"><div class="stat"><span>ยืนยันใบหน้าแล้ว</span><b id="matchedCount">0</b></div><div class="stat"><span>รูปอ้างอิง / นักเรียนทั้งหมด</span><b id="referenceCount">0 / 0</b></div></div>
       <div class="sub" style="margin-bottom:8px">ชั้นเรียน: <b id="classLabel">รอข้อมูลจากระบบหลัก</b></div>
       <div id="recognizedList" class="list"><div class="student"><span>ยังไม่มีรายชื่อที่ตรวจพบ</span><small>—</small></div></div>
+      <div id="referenceIssues" class="reference-issues hidden" aria-live="polite"></div>
       <div class="note"><b>ข้อมูลส่วนบุคคล:</b> รูปอ้างอิงถูกส่งจากระบบหลักมายังหน้านี้เพื่อเปรียบเทียบในหน่วยความจำของเบราว์เซอร์ วิดีโอและภาพจากกล้องจะไม่ถูกอัปโหลดหรือบันทึกที่ GitHub Pages ระบบหลักได้รับกลับเฉพาะรหัสนักเรียนที่จับคู่ได้</div>
     </aside>
   </div>
@@ -110,51 +116,102 @@ async function loadModels(api){
   throw new Error('โหลดโมเดลใบหน้าไม่สำเร็จ: '+String(lastError&&lastError.message||lastError||''));
 }
 function imageFromData(item){return new Promise((resolve,reject)=>{const mime=String(item&&item.MimeType||'image/jpeg').toLowerCase().replace('image/jpg','image/jpeg');const payload=String(item&&item.ImageData||'').trim().replace(/^data:[^,]*;base64,/i,'');if(!payload){reject(new Error('รูปอ้างอิงไม่มีข้อมูลภาพ'));return;}const img=new Image();img.decoding='async';img.onload=()=>{if(!img.naturalWidth||!img.naturalHeight)reject(new Error('รูปอ้างอิงมีขนาดไม่ถูกต้อง'));else resolve(img);};img.onerror=()=>reject(new Error('อ่านรูปอ้างอิงไม่สำเร็จ'));img.src='data:'+mime+';base64,'+payload;});}
+function renderReferenceIssues(items){
+  const box=$('referenceIssues');if(!box)return;
+  box.innerHTML='';
+  const list=Array.isArray(items)?items:[];
+  if(!list.length){box.classList.add('hidden');return;}
+  box.classList.remove('hidden');
+  const heading=document.createElement('strong');
+  heading.textContent='รายชื่อนักเรียนที่ต้องตรวจสอบ/เปลี่ยนรูป ('+list.length+' คน)';
+  box.appendChild(heading);
+  const ul=document.createElement('ul');
+  list.forEach(item=>{
+    const li=document.createElement('li');
+    const name=document.createElement('strong');
+    const parts=[item.Number?'เลขที่ '+item.Number:'',item.FullName||'ไม่ทราบชื่อนักเรียน',item.StudentID?'รหัส '+item.StudentID:''].filter(Boolean);
+    name.textContent=parts.join(' · ');
+    const reason=document.createElement('small');
+    reason.textContent=String(item.Reason||'ไม่พบใบหน้าที่ใช้เปรียบเทียบได้');
+    li.appendChild(name);li.appendChild(reason);ul.appendChild(li);
+  });
+  box.appendChild(ul);
+  const tip=document.createElement('div');
+  tip.style.marginTop='8px';tip.textContent='กรุณาแจ้งผู้ดูแลระบบตรวจสอบหรือเปลี่ยนรูปประจำตัวของนักเรียนรายชื่อนี้';
+  box.appendChild(tip);
+}
+
 async function buildMatcher(data){
   faceApi=await loadFaceApi();setStatus('กำลังโหลดโมเดลตรวจจับใบหน้า...','');await loadModels(faceApi);
-  const students=Array.isArray(data.students)?data.students:[];const references=[];let failed=0;const seenIds=new Set();
+  const students=Array.isArray(data.students)?data.students:[];
+  const references=[];const issues=Array.isArray(data.skippedPhotos)?data.skippedPhotos.slice():[];
+  const seenIds=new Set();const referenceNames=new Map();
   const totalForDisplay=Number(data.totalStudents||students.length);
-  const serverSkipped=Number(data.skippedPhotoCount||0);
-  // ใช้เกณฑ์สูงสุด 0.48 และยืนยันหลายเฟรม เพื่อลดการปฏิเสธใบหน้าที่ตรงกันมากเกินไป
   const requested=Number(data.threshold);
   matchThreshold=Number.isFinite(requested)&&requested>0?Math.min(MATCH_MAX_DISTANCE,requested):MATCH_MAX_DISTANCE;
+  const addIssue=(item,reason)=>{
+    issues.push({
+      StudentID:String(item&&item.StudentID||''),
+      FullName:String(item&&item.FullName||'ไม่ทราบชื่อนักเรียน'),
+      Number:String(item&&item.Number||''),
+      Reason:String(reason||'รูปไม่สามารถใช้ตรวจใบหน้าได้')
+    });
+  };
   for(let i=0;i<students.length;i++){
-    const item=students[i];const id=String(item.StudentID||'').trim();
-    if(!id||seenIds.has(id)){failed++;continue;}seenIds.add(id);
+    const item=students[i]||{};
+    const id=String(item.StudentID||'').trim();
+    if(!id){addIssue(item,'ไม่พบรหัสนักเรียนในข้อมูลรูปอ้างอิง');continue;}
+    if(seenIds.has(id)){addIssue(item,'พบรหัสนักเรียนซ้ำในข้อมูลที่ส่งมา');continue;}
+    seenIds.add(id);
     setStatus('กำลังวิเคราะห์รูปอ้างอิง '+(i+1)+' / '+students.length+' คน...','');
     try{
       const img=await imageFromData(item);
       const found=await faceApi.detectAllFaces(img,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.25})).withFaceLandmarks(true).withFaceDescriptors();
-      // รูปอ้างอิงต้องมีใบหน้าเดียวเท่านั้น ป้องกันรูปหมู่/รูปที่เลือกใบหน้าผิดคน
-      if(found.length!==1||!found[0].descriptor||Number(found[0].detection.score||0)<0.50||found[0].detection.box.width<40||found[0].detection.box.height<40){failed++;continue;}
+      if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรเปลี่ยนเป็นภาพใบหน้าตรงที่สว่างและชัดเจน');continue;}
+      if(found.length!==1){addIssue(item,'พบใบหน้ามากกว่า 1 คนในรูป · กรุณาใช้รูปนักเรียนคนเดียว');continue;}
+      if(!found[0].descriptor){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');continue;}
+      if(Number(found[0].detection.score||0)<0.50){addIssue(item,'ใบหน้าในรูปไม่ชัดหรือถูกบัง · คะแนนตรวจจับต่ำ');continue;}
+      if(found[0].detection.box.width<40||found[0].detection.box.height<40){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');continue;}
       references.push({id:id,descriptor:found[0].descriptor});
+      referenceNames.set(id,{FullName:String(item.FullName||id),Number:String(item.Number||'')});
       rosterById.set(id,{StudentID:id,FullName:String(item.FullName||id),Number:String(item.Number||'')});
-    }catch(error){failed++;}
+    }catch(error){
+      addIssue(item,'อ่านหรือวิเคราะห์รูปไม่สำเร็จ: '+String(error&&error.message||error||'ไม่ทราบสาเหตุ').slice(0,150));
+    }
   }
-  if(!references.length)throw new Error('ไม่พบรูปอ้างอิงที่มีใบหน้าชัดเจนและมีใบหน้าเพียงคนเดียว กรุณาตรวจสอบรูปนักเรียนในทะเบียน');
 
-  // หากรูปของนักเรียนต่างรหัสให้ descriptor เกือบเหมือนกันมาก ให้พักทั้งคู่ไว้ก่อน
-  // ป้องกันรูปซ้ำในทะเบียนทำให้คนหนึ่งถูกระบุเป็นนักเรียนอีกคน
-  const duplicated=new Set();
+  const duplicateIds=new Set();const duplicateWith=new Map();
   for(let i=0;i<references.length;i++){
     for(let j=i+1;j<references.length;j++){
       if(faceApi.euclideanDistance(references[i].descriptor,references[j].descriptor)<=0.20){
-        duplicated.add(references[i].id);duplicated.add(references[j].id);
+        const a=references[i].id,b=references[j].id;
+        duplicateIds.add(a);duplicateIds.add(b);
+        duplicateWith.set(a,referenceNames.get(b));
+        duplicateWith.set(b,referenceNames.get(a));
       }
     }
   }
-  referenceDescriptors=references.filter(ref=>!duplicated.has(ref.id));
-  duplicated.forEach(id=>rosterById.delete(id));
-  if(!referenceDescriptors.length)throw new Error('รูปอ้างอิงซ้ำหรือคล้ายกันมากจนแยกนักเรียนไม่ได้ กรุณาตรวจสอบรูปประจำตัวในทะเบียน');
+  duplicateIds.forEach(id=>{
+    const current=referenceNames.get(id)||{};
+    const other=duplicateWith.get(id)||{};
+    addIssue({StudentID:id,FullName:current.FullName||id,Number:current.Number||''},
+      'รูปใบหน้าซ้ำหรือคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มากผิดปกติ · กรุณาตรวจสอบว่าใช้รูปถูกคน');
+    rosterById.delete(id);
+  });
+  referenceDescriptors=references.filter(ref=>!duplicateIds.has(ref.id));
   $('referenceCount').textContent=referenceDescriptors.length+' / '+totalForDisplay;
   $('classLabel').textContent=String(data.classLabel||'');
-  let warning=[];
-  if(serverSkipped)warning.push('รูปไม่มีข้อมูล/อ่านจากทะเบียนไม่ได้ '+serverSkipped+' รูป');
-  if(failed)warning.push('รูปที่วิเคราะห์ใบหน้าไม่ได้ '+failed+' รูป');
-  if(duplicated.size)warning.push('พักรูปที่ตรวจพบว่าซ้ำกัน '+duplicated.size+' รูป');
-  const summary='เตรียมรูปอ้างอิง '+referenceDescriptors.length+' / '+totalForDisplay+' คนแล้ว · ยืนยันซ้ำ 4 เฟรม'+(warning.length?' · '+warning.join(' · '):'');
-  setStatus(summary,warning.length?'warn':'success');
-  sendParent('SCHOOL_FACE_STATUS',{message:summary,level:warning.length?'warn':'success'});
+  renderReferenceIssues(issues);
+  sendParent('SCHOOL_FACE_REFERENCE_ISSUES',{students:issues});
+
+  const summary='เตรียมรูปอ้างอิง '+referenceDescriptors.length+' / '+totalForDisplay+' คนแล้ว'+
+    (issues.length?' · พบรูปที่ต้องตรวจสอบ '+issues.length+' คน':' · รูปอ้างอิงครบ')+
+    ' · ยืนยันใบหน้าต่อเนื่อง 4 เฟรม';
+  setStatus(summary,issues.length?'warn':'success');
+  sendParent('SCHOOL_FACE_STATUS',{message:summary,level:issues.length?'warn':'success'});
+  if(!referenceDescriptors.length){
+    throw new Error('ไม่มีรูปอ้างอิงที่ตรวจจับใบหน้าได้ กรุณาตรวจสอบรายชื่อและรูปที่แสดงในรายการแจ้งเตือน');
+  }
 }
 
 async function enumerateCameras(){
@@ -308,7 +365,7 @@ async function initialize(data){
   if(!sessionToken)throw new Error('ไม่พบรหัสเชื่อมต่อจากระบบหลัก');
   voiceEnabled=data.voiceEnabled!==false;
   if('speechSynthesis' in window){try{window.speechSynthesis.getVoices();}catch(ignored){}}
-  matched=new Set();rosterById=new Map();referenceDescriptors=[];resetCandidate();$('matchedCount').textContent='0';$('recognizedList').innerHTML='';
+  matched=new Set();rosterById=new Map();referenceDescriptors=[];resetCandidate();$('matchedCount').textContent='0';$('recognizedList').innerHTML='';renderReferenceIssues([]);
   $('livePill').textContent='กำลังเตรียมระบบ';$('stopBtn').disabled=true;$('switchCameraBtn').disabled=true;
   $('grantCameraBtn').disabled=true;$('grantCameraBtn').textContent='กำลังเตรียมระบบตรวจใบหน้า...';
   $('permissionGate').classList.remove('hidden');
