@@ -13,7 +13,7 @@
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr);gap:16px}.panel{background:linear-gradient(145deg,rgba(23,39,62,.97),rgba(16,27,44,.98));border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 18px 45px #0003}.camera{position:relative;overflow:hidden;background:#030712;border:2px solid #334155;border-radius:14px;aspect-ratio:4/3;display:grid;place-items:center}.camera video,.camera canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.camera canvas{pointer-events:none}.camera-placeholder{padding:22px;text-align:center;color:var(--muted)}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}.btn,select{border:1px solid #415570;background:#1e3350;color:#f8fbff;border-radius:10px;padding:10px 13px;font:inherit}.btn{cursor:pointer;font-weight:700}.btn.primary{background:#1d4ed8;border-color:#3b82f6}.btn.danger{background:#7f1d1d;border-color:#b91c1c}.btn:disabled{opacity:.5;cursor:not-allowed}.status{margin:0 0 12px;padding:11px 12px;border:1px solid #3a4d65;border-radius:11px;background:#101827;color:#cbd5e1}.status.success{border-color:#166534;background:#052e1a;color:#bbf7d0}.status.warn{border-color:#92400e;background:#422006;color:#fde68a}.status.error{border-color:#991b1b;background:#450a0a;color:#fecaca}.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}.stat{background:#0b1526;border:1px solid #283950;border-radius:12px;padding:11px}.stat b{display:block;font-size:25px}.stat span{font-size:12px;color:var(--muted)}.list{display:grid;gap:7px;max-height:420px;overflow:auto}.student{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#0b1526;border:1px solid #283950}.student small{color:var(--muted)}.student .ok{color:var(--green);font-weight:800}.note{margin-top:14px;color:#fcd9a8;background:#3a260f;border:1px solid #80551a;border-radius:12px;padding:12px;font-size:12px}.hidden{display:none!important}.camera-tag{position:absolute;left:10px;top:10px;z-index:2;background:#020617c9;border:1px solid #64748b;color:#e2e8f0;border-radius:8px;padding:5px 8px;font-size:11px}
 .permission-gate{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:linear-gradient(145deg,rgba(4,12,25,.97),rgba(15,30,52,.97));text-align:center}
 .permission-card{width:min(100%,480px);flex:0 0 auto;margin:auto;padding:22px 20px;border:1px solid #415875;border-radius:18px;background:rgba(13,25,43,.96);box-shadow:0 16px 42px #0008}
-.reference-issues{margin-top:12px;padding:12px;border:1px solid #92400e;border-radius:12px;background:#2b1b0a;color:#fde68a;font-size:12px}
+.last-match{margin:10px 0;padding:13px;border:1px solid #15803d;border-radius:14px;background:linear-gradient(135deg,#052e1a,#123b2a);color:#dcfce7;box-shadow:0 8px 22px #0002}.last-match-status{font-size:11px;font-weight:800;color:#86efac;letter-spacing:.02em}.last-match-name{margin-top:4px;font-size:18px;font-weight:900;line-height:1.35;overflow-wrap:anywhere}.last-match-meta{margin-top:5px;font-size:12px;color:#bbf7d0}.reference-issues{margin-top:12px;padding:12px;border:1px solid #92400e;border-radius:12px;background:#2b1b0a;color:#fde68a;font-size:12px}
 .reference-issues ul{display:grid;gap:8px;max-height:220px;overflow:auto;margin:9px 0 0;padding-left:20px}
 .reference-issues li{padding-bottom:6px;border-bottom:1px solid #79521c}
 .reference-issues strong{display:block;color:#fff7ed;font-size:13px}
@@ -58,6 +58,7 @@
     <aside class="panel">
       <div class="stats"><div class="stat"><span>ยืนยันใบหน้าแล้ว</span><b id="matchedCount">0</b></div><div class="stat"><span>รูปอ้างอิง / นักเรียนทั้งหมด</span><b id="referenceCount">0 / 0</b></div></div>
       <div class="sub" style="margin-bottom:8px">ชั้นเรียน: <b id="classLabel">รอข้อมูลจากระบบหลัก</b></div>
+      <div id="lastMatchCard" class="last-match hidden" aria-live="polite"></div>
       <div id="recognizedList" class="list"><div class="student"><span>ยังไม่มีรายชื่อที่ตรวจพบ</span><small>—</small></div></div>
       <div id="referenceIssues" class="reference-issues hidden" aria-live="polite"></div>
       <div class="note"><b>ข้อมูลส่วนบุคคล:</b> รูปอ้างอิงถูกส่งจากระบบหลักมายังหน้านี้เพื่อเปรียบเทียบในหน่วยความจำของเบราว์เซอร์ วิดีโอและภาพจากกล้องจะไม่ถูกอัปโหลดหรือบันทึกที่ GitHub Pages ระบบหลักได้รับกลับเฉพาะรหัสนักเรียนที่จับคู่ได้</div>
@@ -77,11 +78,11 @@ const MODEL_URLS=[
   'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights'
 ];
 const $=id=>document.getElementById(id);
-const MATCH_MAX_DISTANCE=0.48;
-const MATCH_MIN_MARGIN=0.06;
-const MATCH_REQUIRED_HITS=4;
+const MATCH_MAX_DISTANCE=0.56;
+const MATCH_MIN_MARGIN=0.035;
+const MATCH_REQUIRED_HITS=5;
 const MATCH_MAX_GAP_MS=1600;
-let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
+let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let faceDetectorType='ssd';let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
 
 function setStatus(message,level){const el=$('status');el.textContent=String(message||'');el.className='status'+(level?' '+level:'');}
 function hostWindow(){if(window.opener&&!window.opener.closed)return window.opener;if(window.parent&&window.parent!==window)return window.parent;return null;}
@@ -106,14 +107,32 @@ async function loadModels(api){
   for(const base of MODEL_URLS){
     try{
       await Promise.all([
-        api.nets.tinyFaceDetector.loadFromUri(base),
+        api.nets.ssdMobilenetv1.loadFromUri(base),
         api.nets.faceLandmark68TinyNet.loadFromUri(base),
         api.nets.faceRecognitionNet.loadFromUri(base)
       ]);
+      faceDetectorType='ssd';
       return;
-    }catch(error){lastError=error;}
+    }catch(ssdError){
+      lastError=ssdError;
+      try{
+        await Promise.all([
+          api.nets.tinyFaceDetector.loadFromUri(base),
+          api.nets.faceLandmark68TinyNet.loadFromUri(base),
+          api.nets.faceRecognitionNet.loadFromUri(base)
+        ]);
+        faceDetectorType='tiny';
+        return;
+      }catch(tinyError){lastError=tinyError;}
+    }
   }
   throw new Error('โหลดโมเดลใบหน้าไม่สำเร็จ: '+String(lastError&&lastError.message||lastError||''));
+}
+function detectFaces(input){
+  if(faceDetectorType==='ssd'){
+    return faceApi.detectAllFaces(input,new faceApi.SsdMobilenetv1Options({minConfidence:0.35,maxResults:5}));
+  }
+  return faceApi.detectAllFaces(input,new faceApi.TinyFaceDetectorOptions({inputSize:512,scoreThreshold:0.20}));
 }
 function imageFromData(item){return new Promise((resolve,reject)=>{const mime=String(item&&item.MimeType||'image/jpeg').toLowerCase().replace('image/jpg','image/jpeg');const payload=String(item&&item.ImageData||'').trim().replace(/^data:[^,]*;base64,/i,'');if(!payload){reject(new Error('รูปอ้างอิงไม่มีข้อมูลภาพ'));return;}const img=new Image();img.decoding='async';img.onload=()=>{if(!img.naturalWidth||!img.naturalHeight)reject(new Error('รูปอ้างอิงมีขนาดไม่ถูกต้อง'));else resolve(img);};img.onerror=()=>reject(new Error('อ่านรูปอ้างอิงไม่สำเร็จ'));img.src='data:'+mime+';base64,'+payload;});}
 function renderReferenceIssues(items){
@@ -166,12 +185,12 @@ async function buildMatcher(data){
     setStatus('กำลังวิเคราะห์รูปอ้างอิง '+(i+1)+' / '+students.length+' คน...','');
     try{
       const img=await imageFromData(item);
-      const found=await faceApi.detectAllFaces(img,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.25})).withFaceLandmarks(true).withFaceDescriptors();
+      const found=await detectFaces(img).withFaceLandmarks(true).withFaceDescriptors();
       if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรเปลี่ยนเป็นภาพใบหน้าตรงที่สว่างและชัดเจน');continue;}
       if(found.length!==1){addIssue(item,'พบใบหน้ามากกว่า 1 คนในรูป · กรุณาใช้รูปนักเรียนคนเดียว');continue;}
       if(!found[0].descriptor){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');continue;}
-      if(Number(found[0].detection.score||0)<0.50){addIssue(item,'ใบหน้าในรูปไม่ชัดหรือถูกบัง · คะแนนตรวจจับต่ำ');continue;}
-      if(found[0].detection.box.width<40||found[0].detection.box.height<40){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');continue;}
+      if(Number(found[0].detection.score||0)<0.42){addIssue(item,'ใบหน้าในรูปไม่ชัดหรือถูกบัง · คะแนนตรวจจับต่ำ');continue;}
+      if(found[0].detection.box.width<32||found[0].detection.box.height<32){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');continue;}
       references.push({id:id,descriptor:found[0].descriptor});
       referenceNames.set(id,{FullName:String(item.FullName||id),Number:String(item.Number||'')});
       rosterById.set(id,{StudentID:id,FullName:String(item.FullName||id),Number:String(item.Number||'')});
@@ -206,7 +225,7 @@ async function buildMatcher(data){
 
   const summary='เตรียมรูปอ้างอิง '+referenceDescriptors.length+' / '+totalForDisplay+' คนแล้ว'+
     (issues.length?' · พบรูปที่ต้องตรวจสอบ '+issues.length+' คน':' · รูปอ้างอิงครบ')+
-    ' · ยืนยันใบหน้าต่อเนื่อง 4 เฟรม';
+    ' · ยืนยันใบหน้าต่อเนื่อง 5 เฟรม';
   setStatus(summary,issues.length?'warn':'success');
   sendParent('SCHOOL_FACE_STATUS',{message:summary,level:issues.length?'warn':'success'});
   if(!referenceDescriptors.length){
@@ -356,8 +375,7 @@ function findBestStudentMatch(descriptor){
   if(!ranked.length)return null;
   const best=ranked[0];const second=ranked.length>1?ranked[1]:null;
   const margin=second?second.distance-best.distance:1;
-  if(best.distance>matchThreshold||margin<MATCH_MIN_MARGIN)return null;
-  return {id:best.id,distance:best.distance,margin:margin};
+  return {id:best.id,distance:best.distance,margin:margin,accepted:best.distance<=matchThreshold&&margin>=MATCH_MIN_MARGIN};
 }
 function speakStudentName(student){
   if(!voiceEnabled)return;
@@ -391,6 +409,15 @@ function speakStudentName(student){
   };
   speakWhenReady();
 }
+function showLastMatchedStudent(student){
+  const box=$('lastMatchCard');if(!box)return;
+  box.innerHTML='';box.classList.remove('hidden');
+  const status=document.createElement('div');status.className='last-match-status';status.textContent='ตรวจพบใบหน้าตรงกับทะเบียน';
+  const name=document.createElement('div');name.className='last-match-name';name.textContent=String(student&&student.FullName||'');
+  const meta=document.createElement('div');meta.className='last-match-meta';
+  meta.textContent=(student&&student.Number?'เลขที่ '+student.Number+' · ':'')+'ส่งผลตรวจสอบไปยังระบบบันทึกการมาเรียนแล้ว';
+  box.append(status,name,meta);
+}
 function addRecognized(studentId,distance,margin,hits){
   if(matched.has(studentId))return;
   const student=rosterById.get(studentId);if(!student)return;
@@ -399,8 +426,9 @@ function addRecognized(studentId,distance,margin,hits){
   const name=document.createElement('span');name.textContent=student.FullName;
   const status=document.createElement('span');status.className='ok';status.textContent='ยืนยันแล้ว';
   row.append(name,status);$('recognizedList').prepend(row);
+  showLastMatchedStudent(student);
   $('matchedCount').textContent=String(matched.size);
-  speakStudentName(student);
+  // เสียงอ่านชื่อจะทำงานในหน้าระบบหลักหลังรับผลและเปลี่ยนสถานะเช็คชื่อสำเร็จแล้ว
   sendParent('SCHOOL_FACE_MATCH',{matches:[{StudentID:studentId,FullName:student.FullName,Distance:Number(distance),Margin:Number(margin),ConsecutiveHits:Number(hits)}]});
   setStatus('ยืนยันใบหน้าตรงกับทะเบียน: '+student.FullName,'success');
 }
@@ -423,15 +451,27 @@ async function detectionTick(){
     const frameContext=detectionCanvas.getContext('2d',{willReadFrequently:true});
     if(!frameContext)throw new Error('ไม่สามารถเตรียมภาพจากกล้องสำหรับตรวจจับได้');
     frameContext.drawImage(video,0,0,frameWidth,frameHeight);
-    const detections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.45})).withFaceLandmarks(true).withFaceDescriptors();
+    const detections=await detectFaces(detectionCanvas).withFaceLandmarks(true).withFaceDescriptors();
     const now=Date.now();
     if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
     // โหมดเช็คชื่อกำหนดให้มีใบหน้าเพียงคนเดียวต่อครั้ง ป้องกันการจับสลับคน/สลับรหัสในเฟรมเดียวกัน
     if(detections.length!==1){resetCandidate();drawBoxes(detections.map(d=>({detection:d,label:'กรุณาให้เข้ากล้องทีละคน'})));setStatus('พบมากกว่า 1 ใบหน้า · กรุณาให้เข้ากล้องทีละคนเพื่อป้องกันการเช็คชื่อผิด','warn');return;}
     const detection=detections[0];const box=detection.detection.box;const score=Number(detection.detection.score||0);
-    if(score<0.55||box.width<75||box.height<75){resetCandidate();drawBoxes([{detection,label:'ขยับเข้าใกล้กล้องและจัดแสงให้สว่าง'}]);setStatus('ภาพใบหน้ายังไม่ชัดหรืออยู่ไกลเกินไป · กรุณาขยับเข้าใกล้กล้อง','warn');return;}
+    if(score<0.42||box.width<55||box.height<55){resetCandidate();drawBoxes([{detection,label:'ขยับเข้าใกล้กล้องและจัดแสงให้สว่าง'}]);setStatus('ภาพใบหน้ายังไม่ชัดหรืออยู่ไกลเกินไป · กรุณาขยับเข้าใกล้กล้อง','warn');return;}
     const best=findBestStudentMatch(detection.descriptor);
-    if(!best){resetCandidate();drawBoxes([{detection,label:'ไม่พบนักเรียนในชั้นนี้'}]);setStatus('ตรวจพบใบหน้า แต่ไม่พบข้อมูลที่ตรงกับนักเรียนในชั้นนี้','warn');return;}
+    if(!best){resetCandidate();drawBoxes([{detection,label:'ไม่มีรูปอ้างอิงสำหรับเปรียบเทียบ'}]);setStatus('ตรวจพบใบหน้า แต่ยังไม่มีรูปอ้างอิงที่ใช้เปรียบเทียบได้','warn');return;}
+    if(!best.accepted){
+      resetCandidate();
+      const nearest=rosterById.get(best.id);
+      const nearestName=nearest?nearest.FullName:'นักเรียนในทะเบียน';
+      const reason=best.distance>matchThreshold
+        ?'ระยะห่างจากรูปอ้างอิงยังมาก'
+        :'มีรูปนักเรียนมากกว่าหนึ่งคนที่ใกล้เคียงกัน';
+      const label='ใกล้เคียง: '+nearestName+' · '+best.distance.toFixed(3);
+      drawBoxes([{detection,label,candidate:true}]);
+      setStatus('ตรวจพบใบหน้า แต่ยังยืนยันชื่อไม่ได้ · '+reason+' (ระยะห่าง '+best.distance.toFixed(3)+', เกณฑ์ '+matchThreshold.toFixed(2)+') · กรุณาจัดใบหน้าให้ตรงกล้องและแสงสว่าง','warn');
+      return;
+    }
 
     const sameCandidate=candidateState.id===best.id&&(now-candidateState.last)<=MATCH_MAX_GAP_MS;
     if(sameCandidate){candidateState.hits++;candidateState.last=now;candidateState.distances.push(best.distance);if(candidateState.distances.length>MATCH_REQUIRED_HITS)candidateState.distances.shift();}
