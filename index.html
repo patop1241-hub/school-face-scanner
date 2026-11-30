@@ -50,7 +50,7 @@
       </div>
       <div class="controls">
         <select id="cameraSelect" aria-label="เลือกกล้อง" disabled><option value="">กล้องเริ่มต้นของอุปกรณ์</option></select>
-        <button id="switchCameraBtn" class="btn" type="button" disabled>เปลี่ยนกล้อง</button>
+        <button id="switchCameraBtn" class="btn" type="button" disabled>สลับเป็นกล้องหลัง</button>
         <button id="stopBtn" class="btn danger" type="button" disabled>หยุดกล้อง</button>
       </div>
       <div class="sub" style="margin-top:10px">วางใบหน้าไว้ในกรอบและมองกล้องตามปกติ ระบบจะพิจารณาผลที่ตรงกันต่อเนื่องหลายเฟรมก่อนส่งชื่อกลับไปยังระบบหลัก</div>
@@ -81,7 +81,7 @@ const MATCH_MAX_DISTANCE=0.48;
 const MATCH_MIN_MARGIN=0.06;
 const MATCH_REQUIRED_HITS=4;
 const MATCH_MAX_GAP_MS=1600;
-let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';
+let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';
 
 function setStatus(message,level){const el=$('status');el.textContent=String(message||'');el.className='status'+(level?' '+level:'');}
 function hostWindow(){if(window.opener&&!window.opener.closed)return window.opener;if(window.parent&&window.parent!==window)return window.parent;return null;}
@@ -214,13 +214,19 @@ async function buildMatcher(data){
   }
 }
 
+function updateCameraSwitchLabel(){
+  const button=$('switchCameraBtn');if(!button)return;
+  button.textContent=cameraFacingMode==='environment'?'สลับเป็นกล้องหน้า':'สลับเป็นกล้องหลัง';
+}
 async function enumerateCameras(){
   const select=$('cameraSelect');if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
   try{
     const devices=(await navigator.mediaDevices.enumerateDevices()).filter(item=>item.kind==='videoinput');
     select.innerHTML='';devices.forEach((device,index)=>{const option=document.createElement('option');option.value=device.deviceId;option.textContent=device.label||('กล้อง '+(index+1));select.appendChild(option);});
     if(currentDeviceId)select.value=currentDeviceId;
-    select.disabled=devices.length<=1;$('switchCameraBtn').disabled=devices.length<=1;
+    select.disabled=devices.length<=1;
+    $('switchCameraBtn').disabled=!scanning;
+    updateCameraSwitchLabel();
   }catch(error){console.warn('enumerateDevices',error);}
 }
 async function startCamera(deviceId,approvedStream){
@@ -230,13 +236,83 @@ async function startCamera(deviceId,approvedStream){
   // approvedStream ได้มาจากปุ่มที่ครูกดโดยตรง จึงแสดงหน้าขออนุญาตก่อนเปิดภาพกล้อง
   stream=approvedStream||await navigator.mediaDevices.getUserMedia({audio:false,video:videoOptions});
   const video=$('video');video.srcObject=stream;await video.play();
-  const track=stream.getVideoTracks()[0];currentDeviceId=track&&track.getSettings?String(track.getSettings().deviceId||deviceId||''):String(deviceId||'');
+  const track=stream.getVideoTracks()[0];
+  const trackSettings=track&&track.getSettings?track.getSettings():{};
+  currentDeviceId=String(trackSettings.deviceId||deviceId||'');
+  if(trackSettings.facingMode==='environment'||trackSettings.facingMode==='user')cameraFacingMode=trackSettings.facingMode;
+  else if(deviceId){
+    const selectedOption=$('cameraSelect').selectedOptions&&$('cameraSelect').selectedOptions[0];
+    const selectedLabel=String(selectedOption&&selectedOption.textContent||'');
+    if(/back|rear|environment|หลัง/i.test(selectedLabel))cameraFacingMode='environment';
+    else if(/front|user|หน้า/i.test(selectedLabel))cameraFacingMode='user';
+  }
   $('cameraPlaceholder').classList.add('hidden');$('permissionGate').classList.add('hidden');$('cameraTag').classList.remove('hidden');
   await enumerateCameras();
-  scanning=true;processing=false;$('stopBtn').disabled=false;setStatus('กล้อง LIVE ทำงานแล้ว · กำลังตรวจใบหน้าอย่างต่อเนื่อง','success');
+  scanning=true;processing=false;$('stopBtn').disabled=false;$('switchCameraBtn').disabled=false;updateCameraSwitchLabel();
+  setStatus('กล้อง LIVE ทำงานแล้ว · กำลังตรวจใบหน้าอย่างต่อเนื่อง','success');
   sendParent('SCHOOL_FACE_STATUS',{message:'กล้อง LIVE ทำงานแล้ว กำลังตรวจใบหน้าอย่างต่อเนื่อง','level':'success'});
   scheduleDetection(350);
 }
+async function switchCameraFacing(){
+  if(!scannerPrepared||cameraRequestInProgress)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    setStatus('เบราว์เซอร์นี้ไม่รองรับการสลับกล้อง กรุณาเปิดด้วย Chrome หรือ Safari รุ่นปัจจุบัน','error');return;
+  }
+  const nextFacing=cameraFacingMode==='environment'?'user':'environment';
+  const button=$('switchCameraBtn');button.disabled=true;
+  const facingLabel=nextFacing==='environment'?'กล้องหลัง':'กล้องหน้า';
+  setStatus('กำลังสลับไปใช้'+facingLabel+'...','warn');
+  let nextStream=null;
+  try{
+    // ปิดกล้องเดิมก่อน เพื่อรองรับโทรศัพท์ที่ไม่อนุญาตให้ใช้กล้องสองตัวพร้อมกัน
+    stopCamera(false,false);
+    const videoSize={width:{ideal:960},height:{ideal:720}};
+    try{
+      nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign({facingMode:{exact:nextFacing}},videoSize)});
+    }catch(exactError){
+      // หากเบราว์เซอร์ไม่รองรับ facingMode ให้ลองเลือก deviceId ของกล้องอีกตัว
+      const devices=(await navigator.mediaDevices.enumerateDevices()).filter(item=>item.kind==='videoinput');
+      const targetPattern=nextFacing==='environment'?/back|rear|environment|หลัง/i:/front|user|หน้า/i;
+      let candidate=devices.find(device=>device.deviceId!==currentDeviceId&&targetPattern.test(String(device.label||'')));
+      if(!candidate)candidate=devices.find(device=>device.deviceId!==currentDeviceId);
+      if(candidate){
+        nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign({deviceId:{exact:candidate.deviceId}},videoSize)});
+      }else{
+        nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign({facingMode:{ideal:nextFacing}},videoSize)});
+      }
+    }
+    const nextTrack=nextStream.getVideoTracks()[0];
+    const actualSettings=nextTrack&&nextTrack.getSettings?nextTrack.getSettings():{};
+    const actualFacing=String(actualSettings.facingMode||'');
+    if(actualFacing&&actualFacing!==nextFacing){
+      const devices=(await navigator.mediaDevices.enumerateDevices()).filter(item=>item.kind==='videoinput');
+      const selected=devices.find(device=>device.deviceId===actualSettings.deviceId);
+      const label=String(selected&&selected.label||'');
+      if(!targetPatternMatches(label,nextFacing)){
+        nextStream.getTracks().forEach(track=>{try{track.stop();}catch(ignored){}});
+        nextStream=null;
+        throw new Error('อุปกรณ์ไม่พบ'+facingLabel+' หรือเบราว์เซอร์เลือกกล้องเดิม · กรุณาใช้รายการเลือกกล้องเพื่อเลือกอุปกรณ์อื่น');
+      }
+    }
+    await startCamera('',nextStream);nextStream=null;
+    cameraFacingMode=actualFacing||nextFacing;updateCameraSwitchLabel();
+    sendParent('SCHOOL_FACE_STATUS',{message:'เปลี่ยนเป็น'+facingLabel+'แล้ว','level':'success'});
+  }catch(error){
+    if(nextStream)nextStream.getTracks().forEach(track=>{try{track.stop();}catch(ignored){}});
+    stopCamera(false,true);
+    const message=String(error&&error.message||error||'ไม่สามารถสลับกล้องได้');
+    setStatus('สลับเป็น'+facingLabel+'ไม่สำเร็จ: '+message,'error');
+    sendParent('SCHOOL_FACE_STATUS',{message:'สลับกล้องไม่สำเร็จ: '+message,'level':'error'});
+  }finally{
+    button.disabled=!scanning;
+    updateCameraSwitchLabel();
+  }
+}
+function targetPatternMatches(label,facing){
+  const pattern=facing==='environment'?/back|rear|environment|หลัง/i:/front|user|หน้า/i;
+  return pattern.test(String(label||''));
+}
+
 function stopCamera(notify,showPermissionGate){
   if(showPermissionGate===undefined)showPermissionGate=true;
   scanning=false;processing=false;if(loopTimer){clearTimeout(loopTimer);loopTimer=null;}
@@ -427,7 +503,7 @@ window.addEventListener('message',event=>{
 
 $('grantCameraBtn').addEventListener('click',requestCameraPermission);
 $('stopBtn').addEventListener('click',()=>{stopCamera(true);$('livePill').textContent='รออนุญาตใช้กล้อง';setStatus('หยุดกล้องแล้ว · กด “อนุญาตและเปิดกล้อง” เมื่อต้องการเริ่มใหม่','warn');});
-$('switchCameraBtn').addEventListener('click',async()=>{const next=$('cameraSelect').value;try{await startCamera(next);}catch(error){stopCamera(false,true);setStatus('เปลี่ยนกล้องไม่สำเร็จ: '+String(error&&error.message||error),'error');}});
+$('switchCameraBtn').addEventListener('click',switchCameraFacing);
 $('cameraSelect').addEventListener('change',async()=>{const next=$('cameraSelect').value;if(!next)return;try{await startCamera(next);}catch(error){stopCamera(false,true);setStatus('เปิดกล้องที่เลือกไม่สำเร็จ: '+String(error&&error.message||error),'error');}});
 window.addEventListener('beforeunload',()=>{stopCamera(false);sendParent('SCHOOL_FACE_STOPPED',{});});
 
