@@ -10,7 +10,7 @@
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121e31;--line:#293a54;--text:#e6eefb;--muted:#a6b5ca;--blue:#60a5fa;--green:#4ade80;--red:#f87171;--amber:#fbbf24}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 12% 0,#172c4c 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{max-width:1160px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}.title{font-size:clamp(20px,3vw,28px);font-weight:800}.sub{color:var(--muted);font-size:13px}.pill{border:1px solid #24533b;background:#0c2a20;color:var(--green);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700}
-.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr);gap:16px}.panel{background:linear-gradient(145deg,rgba(23,39,62,.97),rgba(16,27,44,.98));border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 18px 45px #0003}.camera{position:relative;overflow:hidden;background:#030712;border:2px solid #334155;border-radius:14px;aspect-ratio:4/3;display:grid;place-items:center}.camera video,.camera canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.camera canvas{pointer-events:none}.camera-placeholder{padding:22px;text-align:center;color:var(--muted)}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}.btn,select{border:1px solid #415570;background:#1e3350;color:#f8fbff;border-radius:10px;padding:10px 13px;font:inherit}.btn{cursor:pointer;font-weight:700}.btn.primary{background:#1d4ed8;border-color:#3b82f6}.btn.danger{background:#7f1d1d;border-color:#b91c1c}.btn:disabled{opacity:.5;cursor:not-allowed}.status{margin:0 0 12px;padding:11px 12px;border:1px solid #3a4d65;border-radius:11px;background:#101827;color:#cbd5e1}.status.success{border-color:#166534;background:#052e1a;color:#bbf7d0}.status.warn{border-color:#92400e;background:#422006;color:#fde68a}.status.error{border-color:#991b1b;background:#450a0a;color:#fecaca}.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}.stat{background:#0b1526;border:1px solid #283950;border-radius:12px;padding:11px}.stat b{display:block;font-size:25px}.stat span{font-size:12px;color:var(--muted)}.list{display:grid;gap:7px;max-height:420px;overflow:auto}.student{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#0b1526;border:1px solid #283950}.student small{color:var(--muted)}.student .ok{color:var(--green);font-weight:800}.note{margin-top:14px;color:#fcd9a8;background:#3a260f;border:1px solid #80551a;border-radius:12px;padding:12px;font-size:12px}.hidden{display:none!important}.camera-tag{position:absolute;left:10px;top:10px;z-index:2;background:#020617c9;border:1px solid #64748b;color:#e2e8f0;border-radius:8px;padding:5px 8px;font-size:11px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr);gap:16px}.panel{background:linear-gradient(145deg,rgba(23,39,62,.97),rgba(16,27,44,.98));border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 18px 45px #0003}.camera{position:relative;overflow:hidden;background:#030712;border:2px solid #334155;border-radius:14px;aspect-ratio:4/3;display:grid;place-items:center}.camera video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.camera canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:none;pointer-events:none}.camera-placeholder{padding:22px;text-align:center;color:var(--muted)}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}.btn,select{border:1px solid #415570;background:#1e3350;color:#f8fbff;border-radius:10px;padding:10px 13px;font:inherit}.btn{cursor:pointer;font-weight:700}.btn.primary{background:#1d4ed8;border-color:#3b82f6}.btn.danger{background:#7f1d1d;border-color:#b91c1c}.btn:disabled{opacity:.5;cursor:not-allowed}.status{margin:0 0 12px;padding:11px 12px;border:1px solid #3a4d65;border-radius:11px;background:#101827;color:#cbd5e1}.status.success{border-color:#166534;background:#052e1a;color:#bbf7d0}.status.warn{border-color:#92400e;background:#422006;color:#fde68a}.status.error{border-color:#991b1b;background:#450a0a;color:#fecaca}.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}.stat{background:#0b1526;border:1px solid #283950;border-radius:12px;padding:11px}.stat b{display:block;font-size:25px}.stat span{font-size:12px;color:var(--muted)}.list{display:grid;gap:7px;max-height:420px;overflow:auto}.student{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#0b1526;border:1px solid #283950}.student small{color:var(--muted)}.student .ok{color:var(--green);font-weight:800}.note{margin-top:14px;color:#fcd9a8;background:#3a260f;border:1px solid #80551a;border-radius:12px;padding:12px;font-size:12px}.hidden{display:none!important}.camera-tag{position:absolute;left:10px;top:10px;z-index:2;background:#020617c9;border:1px solid #64748b;color:#e2e8f0;border-radius:8px;padding:5px 8px;font-size:11px}
 .permission-gate{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:linear-gradient(145deg,rgba(4,12,25,.97),rgba(15,30,52,.97));text-align:center}
 .permission-card{width:min(100%,480px);flex:0 0 auto;margin:auto;padding:22px 20px;border:1px solid #415875;border-radius:18px;background:rgba(13,25,43,.96);box-shadow:0 16px 42px #0008}
 .last-match{margin:10px 0;padding:13px;border:1px solid #15803d;border-radius:14px;background:linear-gradient(135deg,#052e1a,#123b2a);color:#dcfce7;box-shadow:0 8px 22px #0002}.last-match-status{font-size:11px;font-weight:800;color:#86efac;letter-spacing:.02em}.last-match-name{margin-top:4px;font-size:18px;font-weight:900;line-height:1.35;overflow-wrap:anywhere}.last-match-meta{margin-top:5px;font-size:12px;color:#bbf7d0}.reference-issues{margin-top:12px;padding:12px;border:1px solid #92400e;border-radius:12px;background:#2b1b0a;color:#fde68a;font-size:12px}
@@ -78,13 +78,13 @@ const MODEL_URLS=[
   'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights'
 ];
 const $=id=>document.getElementById(id);
-const MATCH_MAX_DISTANCE=0.56;
-const MATCH_MIN_MARGIN=0.035;
+const MATCH_MAX_DISTANCE=0.60;
+const MATCH_MIN_MARGIN=0.02;
 const MATCH_REQUIRED_HITS=5;
 const MATCH_MAX_GAP_MS=1600;
 let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let faceDetectorType='ssd';let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
 
-function setStatus(message,level){const el=$('status');el.textContent=String(message||'');el.className='status'+(level?' '+level:'');}
+function setStatus(message,level){const text=String(message||'');const el=$('status');el.textContent=text;el.className='status'+(level?' '+level:'');sendParent('SCHOOL_FACE_STATUS',{message:text,level:level||'info'});}
 function hostWindow(){if(window.opener&&!window.opener.closed)return window.opener;if(window.parent&&window.parent!==window)return window.parent;return null;}
 function sendParent(type,data){const host=hostWindow();if(!host||!parentOrigin||!sessionToken)return;try{host.postMessage(Object.assign({type:type,token:sessionToken},data||{}),parentOrigin);}catch(error){console.warn('postMessage failed',error);}}
 function sendReady(){const host=hostWindow();if(host){try{host.postMessage({type:'SCHOOL_FACE_READY'},'*');}catch(ignored){}}}
@@ -349,24 +349,24 @@ function drawBoxes(detections){
   if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
   detections.forEach(item=>{
-    const box=item.detection.box,student=item.student,color=student?'#4ade80':(item.candidate?'#fbbf24':'#f87171');
+    const box=item.detection.box,drawX=canvas.width-box.x-box.width,student=item.student,color=student?'#4ade80':(item.candidate?'#fbbf24':'#f87171');
     const lw=Math.max(3,canvas.width/360),corner=Math.min(box.width,box.height)*0.22;
     ctx.save();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.shadowColor=color;ctx.shadowBlur=12;
     ctx.beginPath();
-    ctx.moveTo(box.x+corner,box.y);ctx.lineTo(box.x,box.y);ctx.lineTo(box.x,box.y+corner);
-    ctx.moveTo(box.x+box.width-corner,box.y);ctx.lineTo(box.x+box.width,box.y);ctx.lineTo(box.x+box.width,box.y+corner);
-    ctx.moveTo(box.x,box.y+box.height-corner);ctx.lineTo(box.x,box.y+box.height);ctx.lineTo(box.x+corner,box.y+box.height);
-    ctx.moveTo(box.x+box.width-corner,box.y+box.height);ctx.lineTo(box.x+box.width,box.y+box.height);ctx.lineTo(box.x+box.width,box.y+box.height-corner);
+    ctx.moveTo(drawX+corner,box.y);ctx.lineTo(drawX,box.y);ctx.lineTo(drawX,box.y+corner);
+    ctx.moveTo(drawX+box.width-corner,box.y);ctx.lineTo(drawX+box.width,box.y);ctx.lineTo(drawX+box.width,box.y+corner);
+    ctx.moveTo(drawX,box.y+box.height-corner);ctx.lineTo(drawX,box.y+box.height);ctx.lineTo(drawX+corner,box.y+box.height);
+    ctx.moveTo(drawX+box.width-corner,box.y+box.height);ctx.lineTo(drawX+box.width,box.y+box.height);ctx.lineTo(drawX+box.width,box.y+box.height-corner);
     ctx.stroke();ctx.shadowBlur=0;
-    ctx.lineWidth=Math.max(1,canvas.width/900);ctx.globalAlpha=.65;ctx.strokeRect(box.x,box.y,box.width,box.height);ctx.globalAlpha=1;
-    const cx=box.x+box.width/2,cy=box.y+box.height/2,rad=Math.max(4,canvas.width/100);
+    ctx.lineWidth=Math.max(1,canvas.width/900);ctx.globalAlpha=.65;ctx.strokeRect(drawX,box.y,box.width,box.height);ctx.globalAlpha=1;
+    const cx=drawX+box.width/2,cy=box.y+box.height/2,rad=Math.max(4,canvas.width/100);
     ctx.beginPath();ctx.arc(cx,cy,rad,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(cx-rad*1.8,cy);ctx.lineTo(cx+rad*1.8,cy);ctx.moveTo(cx,cy-rad*1.8);ctx.lineTo(cx,cy+rad*1.8);ctx.stroke();ctx.restore();
     const label=student?student.FullName:(item.label||(item.candidate?'กำลังตรวจสอบ':'ไม่พบในชั้นนี้'));
     ctx.font='bold '+Math.max(15,canvas.width/55)+'px system-ui';const textWidth=ctx.measureText(label).width;
-    const tagH=Math.max(27,canvas.width/28),tagW=Math.min(textWidth+20,box.width+100),top=Math.max(0,box.y-tagH-5);
-    ctx.fillStyle=color;const x=box.x,y=top,r=Math.min(7,tagH/4);
+    const tagH=Math.max(27,canvas.width/28),tagW=Math.max(70,Math.min(textWidth+20,canvas.width-drawX-8)),top=Math.max(0,box.y-tagH-5);
+    ctx.fillStyle=color;const x=drawX,y=top,r=Math.min(7,tagH/4);
     ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+tagW-r,y);ctx.quadraticCurveTo(x+tagW,y,x+tagW,y+r);ctx.lineTo(x+tagW,y+tagH-r);ctx.quadraticCurveTo(x+tagW,y+tagH,x+tagW-r,y+tagH);ctx.lineTo(x+r,y+tagH);ctx.quadraticCurveTo(x,y+tagH,x,y+tagH-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();ctx.fill();
-    ctx.fillStyle='#07111f';ctx.fillText(label,box.x+8,top+Math.max(18,canvas.width/48));
+    ctx.fillStyle='#07111f';ctx.fillText(label,drawX+8,top+Math.max(18,canvas.width/48),Math.max(30,tagW-16));
   });
 }
 function resetCandidate(){candidateState={id:'',hits:0,last:0,distances:[]};}
