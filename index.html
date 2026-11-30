@@ -71,8 +71,8 @@ const MODEL_URLS=[
   'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights'
 ];
 const $=id=>document.getElementById(id);
-const MATCH_MAX_DISTANCE=0.34;
-const MATCH_MIN_MARGIN=0.10;
+const MATCH_MAX_DISTANCE=0.48;
+const MATCH_MIN_MARGIN=0.06;
 const MATCH_REQUIRED_HITS=4;
 const MATCH_MAX_GAP_MS=1600;
 let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';
@@ -108,11 +108,11 @@ async function loadModels(api){
   }
   throw new Error('โหลดโมเดลใบหน้าไม่สำเร็จ: '+String(lastError&&lastError.message||lastError||''));
 }
-function imageFromData(item){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('อ่านรูปอ้างอิงไม่สำเร็จ'));img.src='data:'+(item.MimeType||'image/jpeg')+';base64,'+String(item.ImageData||'');});}
+function imageFromData(item){return new Promise((resolve,reject)=>{const mime=String(item&&item.MimeType||'image/jpeg').toLowerCase().replace('image/jpg','image/jpeg');const payload=String(item&&item.ImageData||'').trim().replace(/^data:[^,]*;base64,/i,'');if(!payload){reject(new Error('รูปอ้างอิงไม่มีข้อมูลภาพ'));return;}const img=new Image();img.decoding='async';img.onload=()=>{if(!img.naturalWidth||!img.naturalHeight)reject(new Error('รูปอ้างอิงมีขนาดไม่ถูกต้อง'));else resolve(img);};img.onerror=()=>reject(new Error('อ่านรูปอ้างอิงไม่สำเร็จ'));img.src='data:'+mime+';base64,'+payload;});}
 async function buildMatcher(data){
   faceApi=await loadFaceApi();setStatus('กำลังโหลดโมเดลตรวจจับใบหน้า...','');await loadModels(faceApi);
   const students=Array.isArray(data.students)?data.students:[];const references=[];let failed=0;const seenIds=new Set();
-  // บังคับใช้เกณฑ์ในหน้านี้เอง ไม่ให้ค่าจากหน้าหลักผ่อนเกณฑ์ให้กว้างกว่า 0.34
+  // ใช้เกณฑ์สูงสุด 0.48 และยืนยันหลายเฟรม เพื่อลดการปฏิเสธใบหน้าที่ตรงกันมากเกินไป
   const requested=Number(data.threshold);
   matchThreshold=Number.isFinite(requested)&&requested>0?Math.min(MATCH_MAX_DISTANCE,requested):MATCH_MAX_DISTANCE;
   for(let i=0;i<students.length;i++){
@@ -123,7 +123,7 @@ async function buildMatcher(data){
       const img=await imageFromData(item);
       const found=await faceApi.detectAllFaces(img,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.25})).withFaceLandmarks(true).withFaceDescriptors();
       // รูปอ้างอิงต้องมีใบหน้าเดียวเท่านั้น ป้องกันรูปหมู่/รูปที่เลือกใบหน้าผิดคน
-      if(found.length!==1||!found[0].descriptor||Number(found[0].detection.score||0)<0.60||found[0].detection.box.width<55||found[0].detection.box.height<55){failed++;continue;}
+      if(found.length!==1||!found[0].descriptor||Number(found[0].detection.score||0)<0.50||found[0].detection.box.width<40||found[0].detection.box.height<40){failed++;continue;}
       references.push({id:id,descriptor:found[0].descriptor});
       rosterById.set(id,{StudentID:id,FullName:String(item.FullName||id),Number:String(item.Number||'')});
     }catch(error){failed++;}
@@ -270,13 +270,13 @@ async function detectionTick(){
   const video=$('video');if(!video||video.readyState<2||!referenceDescriptors.length){scheduleDetection(500);return;}
   processing=true;
   try{
-    const detections=await faceApi.detectAllFaces(video,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.55})).withFaceLandmarks(true).withFaceDescriptors();
+    const detections=await faceApi.detectAllFaces(video,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.45})).withFaceLandmarks(true).withFaceDescriptors();
     const now=Date.now();
     if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
     // โหมดเช็คชื่อกำหนดให้มีใบหน้าเพียงคนเดียวต่อครั้ง ป้องกันการจับสลับคน/สลับรหัสในเฟรมเดียวกัน
     if(detections.length!==1){resetCandidate();drawBoxes(detections.map(d=>({detection:d,label:'กรุณาให้เข้ากล้องทีละคน'})));setStatus('พบมากกว่า 1 ใบหน้า · กรุณาให้เข้ากล้องทีละคนเพื่อป้องกันการเช็คชื่อผิด','warn');return;}
     const detection=detections[0];const box=detection.detection.box;const score=Number(detection.detection.score||0);
-    if(score<0.68||box.width<100||box.height<100){resetCandidate();drawBoxes([{detection,label:'ขยับเข้าใกล้กล้องและจัดแสงให้สว่าง'}]);setStatus('ภาพใบหน้ายังไม่ชัดหรืออยู่ไกลเกินไป · กรุณาขยับเข้าใกล้กล้อง','warn');return;}
+    if(score<0.55||box.width<75||box.height<75){resetCandidate();drawBoxes([{detection,label:'ขยับเข้าใกล้กล้องและจัดแสงให้สว่าง'}]);setStatus('ภาพใบหน้ายังไม่ชัดหรืออยู่ไกลเกินไป · กรุณาขยับเข้าใกล้กล้อง','warn');return;}
     const best=findBestStudentMatch(detection.descriptor);
     if(!best){resetCandidate();drawBoxes([{detection,label:'ไม่พบนักเรียนในชั้นนี้'}]);setStatus('ตรวจพบใบหน้า แต่ไม่พบข้อมูลที่ตรงกับนักเรียนในชั้นนี้','warn');return;}
 
