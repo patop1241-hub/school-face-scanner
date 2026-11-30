@@ -320,7 +320,7 @@ function stopCamera(notify,showPermissionGate){
   const video=$('video');if(video){try{video.pause();}catch(ignored){}video.srcObject=null;}
   const canvas=$('overlay');if(canvas){const ctx=canvas.getContext('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);}
   $('cameraPlaceholder').classList.remove('hidden');$('cameraTag').classList.add('hidden');
-  $('stopBtn').disabled=true;
+  $('stopBtn').disabled=true;$('switchCameraBtn').disabled=true;
   if(scannerPrepared&&showPermissionGate){$('permissionGate').classList.remove('hidden');$('grantCameraBtn').disabled=cameraRequestInProgress;$('grantCameraBtn').textContent='อนุญาตและเปิดกล้อง';}
   if(notify){sendParent('SCHOOL_FACE_STOPPED',{});}
 }
