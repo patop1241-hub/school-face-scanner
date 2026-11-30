@@ -334,7 +334,7 @@ async function requestCameraPermission(){
     stopCamera(false);
     const name=String(error&&error.name||'');let message=String(error&&error.message||error);
     const embedded=window.parent&&window.parent!==window;
-    const inApp=/FBAN|FBAV|Messenger|FB_IAB|Instagram|Line\\//i.test(navigator.userAgent||'');
+    const inApp=/FBAN|FBAV|Messenger|FB_IAB|Instagram|Line\//i.test(navigator.userAgent||'');
     if(name==='NotAllowedError'||name==='PermissionDeniedError'||name==='SecurityError')message=(embedded||inApp)
       ?'เบราว์เซอร์ในแอป Messenger/โซเชียลไม่อนุญาตให้ใช้กล้อง · กรุณาเปิดเว็บโรงเรียนด้วย Chrome หรือ Edge โดยเลือกเมนู ⋯ แล้วเลือก “เปิดในเบราว์เซอร์ภายนอก” จากนั้นเข้าสู่ระบบและลองสแกนอีกครั้ง'
       :'ยังไม่ได้รับอนุญาตให้ใช้กล้อง · กรุณาอนุญาต Camera ให้เว็บไซต์นี้ในการตั้งค่าเบราว์เซอร์ แล้วกด “อนุญาตและเปิดกล้อง” อีกครั้ง';
