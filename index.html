@@ -78,8 +78,9 @@ const MATCH_MAX_GAP_MS=1600;
 let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';
 
 function setStatus(message,level){const el=$('status');el.textContent=String(message||'');el.className='status'+(level?' '+level:'');}
-function sendParent(type,data){if(!window.opener||window.opener.closed||!parentOrigin||!sessionToken)return;try{window.opener.postMessage(Object.assign({type:type,token:sessionToken},data||{}),parentOrigin);}catch(error){console.warn('postMessage failed',error);}}
-function sendReady(){if(window.opener&&!window.opener.closed){try{window.opener.postMessage({type:'SCHOOL_FACE_READY'},'*');}catch(ignored){}}}
+function hostWindow(){if(window.opener&&!window.opener.closed)return window.opener;if(window.parent&&window.parent!==window)return window.parent;return null;}
+function sendParent(type,data){const host=hostWindow();if(!host||!parentOrigin||!sessionToken)return;try{host.postMessage(Object.assign({type:type,token:sessionToken},data||{}),parentOrigin);}catch(error){console.warn('postMessage failed',error);}}
+function sendReady(){const host=hostWindow();if(host){try{host.postMessage({type:'SCHOOL_FACE_READY'},'*');}catch(ignored){}}}
 
 function loadFaceApi(){
   if(window.faceapi)return Promise.resolve(window.faceapi);
@@ -164,7 +165,7 @@ async function enumerateCameras(){
 async function startCamera(deviceId,approvedStream){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('เบราว์เซอร์นี้ไม่รองรับกล้อง LIVE กรุณาเปิดผ่าน Chrome/Edge รุ่นปัจจุบันและใช้ HTTPS');
   stopCamera(false,false);
-  const videoOptions=deviceId?{deviceId:{exact:deviceId},width:{ideal:1280},height:{ideal:720}}:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:720}};
+  const videoOptions=deviceId?{deviceId:{exact:deviceId},width:{ideal:960},height:{ideal:720}}:{facingMode:{ideal:'user'},width:{ideal:960},height:{ideal:720}};
   // approvedStream ได้มาจากปุ่มที่ครูกดโดยตรง จึงแสดงหน้าขออนุญาตก่อนเปิดภาพกล้อง
   stream=approvedStream||await navigator.mediaDevices.getUserMedia({audio:false,video:videoOptions});
   const video=$('video');video.srcObject=stream;await video.play();
@@ -332,7 +333,11 @@ async function requestCameraPermission(){
     if(requestedStream){requestedStream.getTracks().forEach(track=>{try{track.stop();}catch(ignored){}});}
     stopCamera(false);
     const name=String(error&&error.name||'');let message=String(error&&error.message||error);
-    if(name==='NotAllowedError'||name==='PermissionDeniedError'||name==='SecurityError')message='ยังไม่ได้รับอนุญาตให้ใช้กล้อง · กรุณากดอนุญาต (Allow) ที่แถบที่อยู่ของเบราว์เซอร์ แล้วกด “อนุญาตและเปิดกล้อง” อีกครั้ง';
+    const embedded=window.parent&&window.parent!==window;
+    const inApp=/FBAN|FBAV|Messenger|FB_IAB|Instagram|Line\\//i.test(navigator.userAgent||'');
+    if(name==='NotAllowedError'||name==='PermissionDeniedError'||name==='SecurityError')message=(embedded||inApp)
+      ?'เบราว์เซอร์ในแอป Messenger/โซเชียลไม่อนุญาตให้ใช้กล้อง · กรุณาเปิดเว็บโรงเรียนด้วย Chrome หรือ Edge โดยเลือกเมนู ⋯ แล้วเลือก “เปิดในเบราว์เซอร์ภายนอก” จากนั้นเข้าสู่ระบบและลองสแกนอีกครั้ง'
+      :'ยังไม่ได้รับอนุญาตให้ใช้กล้อง · กรุณาอนุญาต Camera ให้เว็บไซต์นี้ในการตั้งค่าเบราว์เซอร์ แล้วกด “อนุญาตและเปิดกล้อง” อีกครั้ง';
     else if(name==='NotFoundError'||name==='DevicesNotFoundError')message='ไม่พบกล้องในอุปกรณ์นี้ กรุณาตรวจสอบว่ามีกล้องและเชื่อมต่อเรียบร้อยแล้ว';
     else if(name==='NotReadableError'||name==='TrackStartError')message='ไม่สามารถเปิดกล้องได้ เนื่องจากกล้องอาจกำลังถูกใช้งานโดยโปรแกรมอื่น กรุณาปิดโปรแกรมนั้นแล้วลองใหม่';
     $('livePill').textContent='รออนุญาตใช้กล้อง';setStatus(message,'error');
@@ -344,7 +349,8 @@ async function requestCameraPermission(){
 }
 
 window.addEventListener('message',event=>{
-  if(!window.opener||event.source!==window.opener)return;
+  const host=hostWindow();
+  if(!host||event.source!==host)return;
   const data=event.data||{};
   if(data.type==='SCHOOL_FACE_INIT'){
     parentOrigin=event.origin;
@@ -362,7 +368,7 @@ window.addEventListener('beforeunload',()=>{stopCamera(false);sendParent('SCHOOL
 
 // แจ้ง READY ซ้ำจนกว่าหน้าระบบหลักจะส่งชุดข้อมูลมา เพื่อรองรับการโหลดหน้า/โมเดลที่ใช้เวลานาน
 sendReady();const readyTimer=setInterval(()=>{if(!initReceived)sendReady();else clearInterval(readyTimer);},500);
-if(!window.opener)setStatus('ต้องเปิดหน้านี้จากบัญชีครูในระบบโรงเรียน ไม่สามารถเริ่มกล้องจาก URL โดยตรงได้','warn');
+if(!hostWindow())setStatus('ต้องเปิดหน้านี้จากบัญชีครูในระบบโรงเรียน ไม่สามารถเริ่มกล้องจาก URL โดยตรงได้','warn');
 })();
 </script>
 </body>
