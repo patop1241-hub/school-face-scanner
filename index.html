@@ -81,7 +81,7 @@ const MATCH_MAX_DISTANCE=0.48;
 const MATCH_MIN_MARGIN=0.06;
 const MATCH_REQUIRED_HITS=4;
 const MATCH_MAX_GAP_MS=1600;
-let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';
+let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
 
 function setStatus(message,level){const el=$('status');el.textContent=String(message||'');el.className='status'+(level?' '+level:'');}
 function hostWindow(){if(window.opener&&!window.opener.closed)return window.opener;if(window.parent&&window.parent!==window)return window.parent;return null;}
@@ -318,6 +318,7 @@ function stopCamera(notify,showPermissionGate){
   scanning=false;processing=false;if(loopTimer){clearTimeout(loopTimer);loopTimer=null;}
   if(stream){stream.getTracks().forEach(track=>{try{track.stop();}catch(ignored){}});stream=null;}
   const video=$('video');if(video){try{video.pause();}catch(ignored){}video.srcObject=null;}
+  if(detectionCanvas){const frameContext=detectionCanvas.getContext('2d');if(frameContext)frameContext.clearRect(0,0,detectionCanvas.width,detectionCanvas.height);}
   const canvas=$('overlay');if(canvas){const ctx=canvas.getContext('2d');if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);}
   $('cameraPlaceholder').classList.remove('hidden');$('cameraTag').classList.add('hidden');
   $('stopBtn').disabled=true;$('switchCameraBtn').disabled=true;
@@ -408,7 +409,21 @@ async function detectionTick(){
   const video=$('video');if(!video||video.readyState<2||!referenceDescriptors.length){scheduleDetection(500);return;}
   processing=true;
   try{
-    const detections=await faceApi.detectAllFaces(video,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.45})).withFaceLandmarks(true).withFaceDescriptors();
+    // บนอุปกรณ์ Android บางรุ่น face-api.js อ่านขนาดจาก HTMLVideoElement ไม่ได้
+    // จึงคัดลอกเฟรมจากวิดีโอไปยัง Canvas ที่กำหนด width/height ชัดเจนก่อนตรวจจับ
+    const frameWidth=Number(video.videoWidth||0);
+    const frameHeight=Number(video.videoHeight||0);
+    if(!frameWidth||!frameHeight){
+      scheduleDetection(500);
+      return;
+    }
+    if(!detectionCanvas)detectionCanvas=document.createElement('canvas');
+    if(detectionCanvas.width!==frameWidth)detectionCanvas.width=frameWidth;
+    if(detectionCanvas.height!==frameHeight)detectionCanvas.height=frameHeight;
+    const frameContext=detectionCanvas.getContext('2d',{willReadFrequently:true});
+    if(!frameContext)throw new Error('ไม่สามารถเตรียมภาพจากกล้องสำหรับตรวจจับได้');
+    frameContext.drawImage(video,0,0,frameWidth,frameHeight);
+    const detections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.45})).withFaceLandmarks(true).withFaceDescriptors();
     const now=Date.now();
     if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
     // โหมดเช็คชื่อกำหนดให้มีใบหน้าเพียงคนเดียวต่อครั้ง ป้องกันการจับสลับคน/สลับรหัสในเฟรมเดียวกัน
