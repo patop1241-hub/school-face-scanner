@@ -51,7 +51,7 @@
       <div class="sub" style="margin-top:10px">วางใบหน้าไว้ในกรอบและมองกล้องตามปกติ ระบบจะพิจารณาผลที่ตรงกันต่อเนื่องหลายเฟรมก่อนส่งชื่อกลับไปยังระบบหลัก</div>
     </section>
     <aside class="panel">
-      <div class="stats"><div class="stat"><span>ยืนยันใบหน้าแล้ว</span><b id="matchedCount">0</b></div><div class="stat"><span>รูปอ้างอิงที่ใช้ได้</span><b id="referenceCount">0</b></div></div>
+      <div class="stats"><div class="stat"><span>ยืนยันใบหน้าแล้ว</span><b id="matchedCount">0</b></div><div class="stat"><span>รูปอ้างอิง / นักเรียนทั้งหมด</span><b id="referenceCount">0 / 0</b></div></div>
       <div class="sub" style="margin-bottom:8px">ชั้นเรียน: <b id="classLabel">รอข้อมูลจากระบบหลัก</b></div>
       <div id="recognizedList" class="list"><div class="student"><span>ยังไม่มีรายชื่อที่ตรวจพบ</span><small>—</small></div></div>
       <div class="note"><b>ข้อมูลส่วนบุคคล:</b> รูปอ้างอิงถูกส่งจากระบบหลักมายังหน้านี้เพื่อเปรียบเทียบในหน่วยความจำของเบราว์เซอร์ วิดีโอและภาพจากกล้องจะไม่ถูกอัปโหลดหรือบันทึกที่ GitHub Pages ระบบหลักได้รับกลับเฉพาะรหัสนักเรียนที่จับคู่ได้</div>
@@ -113,6 +113,8 @@ function imageFromData(item){return new Promise((resolve,reject)=>{const mime=St
 async function buildMatcher(data){
   faceApi=await loadFaceApi();setStatus('กำลังโหลดโมเดลตรวจจับใบหน้า...','');await loadModels(faceApi);
   const students=Array.isArray(data.students)?data.students:[];const references=[];let failed=0;const seenIds=new Set();
+  const totalForDisplay=Number(data.totalStudents||students.length);
+  const serverSkipped=Number(data.skippedPhotoCount||0);
   // ใช้เกณฑ์สูงสุด 0.48 และยืนยันหลายเฟรม เพื่อลดการปฏิเสธใบหน้าที่ตรงกันมากเกินไป
   const requested=Number(data.threshold);
   matchThreshold=Number.isFinite(requested)&&requested>0?Math.min(MATCH_MAX_DISTANCE,requested):MATCH_MAX_DISTANCE;
@@ -144,13 +146,15 @@ async function buildMatcher(data){
   referenceDescriptors=references.filter(ref=>!duplicated.has(ref.id));
   duplicated.forEach(id=>rosterById.delete(id));
   if(!referenceDescriptors.length)throw new Error('รูปอ้างอิงซ้ำหรือคล้ายกันมากจนแยกนักเรียนไม่ได้ กรุณาตรวจสอบรูปประจำตัวในทะเบียน');
-  $('referenceCount').textContent=String(referenceDescriptors.length);
+  $('referenceCount').textContent=referenceDescriptors.length+' / '+totalForDisplay;
   $('classLabel').textContent=String(data.classLabel||'');
   let warning=[];
-  if(failed)warning.push('ข้ามรูปที่ไม่ชัด/ไม่ใช่รูปเดี่ยว '+failed+' รูป');
+  if(serverSkipped)warning.push('รูปไม่มีข้อมูล/อ่านจากทะเบียนไม่ได้ '+serverSkipped+' รูป');
+  if(failed)warning.push('รูปที่วิเคราะห์ใบหน้าไม่ได้ '+failed+' รูป');
   if(duplicated.size)warning.push('พักรูปที่ตรวจพบว่าซ้ำกัน '+duplicated.size+' รูป');
-  if(warning.length)sendParent('SCHOOL_FACE_STATUS',{message:'เตรียมรูปที่ใช้ได้ '+referenceDescriptors.length+' คน · '+warning.join(' · '),'level':'warn'});
-  sendParent('SCHOOL_FACE_STATUS',{message:'เตรียมรูปอ้างอิง '+referenceDescriptors.length+' คนแล้ว · ใช้เกณฑ์เข้มงวดและยืนยันซ้ำ 4 เฟรม','level':'success'});
+  const summary='เตรียมรูปอ้างอิง '+referenceDescriptors.length+' / '+totalForDisplay+' คนแล้ว · ยืนยันซ้ำ 4 เฟรม'+(warning.length?' · '+warning.join(' · '):'');
+  setStatus(summary,warning.length?'warn':'success');
+  sendParent('SCHOOL_FACE_STATUS',{message:summary,level:warning.length?'warn':'success'});
 }
 
 async function enumerateCameras(){
@@ -313,8 +317,11 @@ async function initialize(data){
   scannerPrepared=true;
   $('livePill').textContent='รออนุญาตใช้กล้อง';
   $('grantCameraBtn').disabled=false;$('grantCameraBtn').textContent='อนุญาตและเปิดกล้อง';
-  setStatus('เตรียมรายชื่อนักเรียนเรียบร้อยแล้ว · กด “อนุญาตและเปิดกล้อง” แล้วเลือก Allow ในเบราว์เซอร์เพื่อเริ่มสแกน','success');
-  sendParent('SCHOOL_FACE_STATUS',{message:'เตรียมรายชื่อนักเรียนเรียบร้อยแล้ว · รอครูกดอนุญาตใช้กล้องในหน้าต่าง LIVE','level':'success'});
+  const totalForDisplay=Number(data.totalStudents||data.students.length);
+  const readyMessage='เตรียมรูปอ้างอิงได้ '+referenceDescriptors.length+' / '+totalForDisplay+' คนแล้ว · กด “อนุญาตและเปิดกล้อง” เพื่อเริ่มสแกน';
+  const readyLevel=referenceDescriptors.length<totalForDisplay?'warn':'success';
+  setStatus(readyMessage,readyLevel);
+  sendParent('SCHOOL_FACE_STATUS',{message:readyMessage,level:readyLevel});
 }
 
 async function requestCameraPermission(){
@@ -324,7 +331,8 @@ async function requestCameraPermission(){
   setStatus('กรุณากด “อนุญาต (Allow)” ในหน้าต่างแจ้งเตือนของ Chrome หรือ Edge · ภาพกล้องจะเริ่มหลังจากอนุญาตแล้วเท่านั้น','warn');
   let requestedStream=null;
   try{
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับกล้อง กรุณาใช้ Chrome/Edge และเปิดเว็บไซต์ผ่าน HTTPS');
+    if(!window.isSecureContext)throw new Error('ระบบกล้องต้องเปิดผ่าน HTTPS กรุณาเปิดลิงก์ GitHub Pages ที่ขึ้นต้นด้วย https://');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error(/FBAN|FBAV|Messenger|FB_IAB|Instagram|Line\//i.test(navigator.userAgent||'')?'เบราว์เซอร์ภายใน Messenger/โซเชียลไม่รองรับหรือไม่อนุญาตให้ใช้กล้อง · กรุณาเปิดเว็บโรงเรียนทั้งระบบใน Chrome หรือ Edge ภายนอก แล้วเข้าสู่ระบบใหม่':'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับกล้อง กรุณาใช้ Chrome/Edge รุ่นปัจจุบันและเปิดเว็บไซต์ผ่าน HTTPS');
     // เรียก getUserMedia จากการคลิกปุ่มของครูโดยตรง เพื่อให้หน้าต่างขออนุญาตแสดงอยู่ด้านหน้า
     requestedStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:960},height:{ideal:720}}});
     await startCamera('',requestedStream);requestedStream=null;
