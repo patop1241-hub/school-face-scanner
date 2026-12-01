@@ -105,35 +105,21 @@ function loadFaceApi(){
 }
 async function loadModels(api){
   let lastError=null;
+  // ใช้ TinyFaceDetector โดยตรง: โหลดโมเดลน้อยลงและลดปัญหา SSD ที่เกิดกับบาง Canvas/Chrome
   for(const base of MODEL_URLS){
     try{
       await Promise.all([
-        api.nets.ssdMobilenetv1.loadFromUri(base),
+        api.nets.tinyFaceDetector.loadFromUri(base),
         api.nets.faceLandmark68TinyNet.loadFromUri(base),
         api.nets.faceRecognitionNet.loadFromUri(base)
       ]);
-      faceDetectorType='ssd';
-      return;
-    }catch(ssdError){
-      lastError=ssdError;
-      try{
-        await Promise.all([
-          api.nets.tinyFaceDetector.loadFromUri(base),
-          api.nets.faceLandmark68TinyNet.loadFromUri(base),
-          api.nets.faceRecognitionNet.loadFromUri(base)
-        ]);
-        faceDetectorType='tiny';
-        return;
-      }catch(tinyError){lastError=tinyError;}
-    }
+      faceDetectorType='tiny';return;
+    }catch(error){lastError=error;}
   }
   throw new Error('โหลดโมเดลใบหน้าไม่สำเร็จ: '+String(lastError&&lastError.message||lastError||''));
 }
 function detectFaces(input){
-  if(faceDetectorType==='ssd'){
-    return faceApi.detectAllFaces(input,new faceApi.SsdMobilenetv1Options({minConfidence:0.35,maxResults:5}));
-  }
-  return faceApi.detectAllFaces(input,new faceApi.TinyFaceDetectorOptions({inputSize:512,scoreThreshold:0.20}));
+  return faceApi.detectAllFaces(input,new faceApi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.12}));
 }
 function imageFromData(item){return new Promise((resolve,reject)=>{const mime=String(item&&item.MimeType||'image/jpeg').toLowerCase().replace('image/jpg','image/jpeg');const payload=String(item&&item.ImageData||'').trim().replace(/^data:[^,]*;base64,/i,'');if(!payload){reject(new Error('รูปอ้างอิงไม่มีข้อมูลภาพ'));return;}const img=new Image();img.decoding='async';img.onload=()=>{if(!img.naturalWidth||!img.naturalHeight)reject(new Error('รูปอ้างอิงมีขนาดไม่ถูกต้อง'));else resolve(img);};img.onerror=()=>reject(new Error('อ่านรูปอ้างอิงไม่สำเร็จ'));img.src='data:'+mime+';base64,'+payload;});}
 function renderReferenceIssues(items){
@@ -177,27 +163,31 @@ async function buildMatcher(data){
       Reason:String(reason||'รูปไม่สามารถใช้ตรวจใบหน้าได้')
     });
   };
-  for(let i=0;i<students.length;i++){
-    const item=students[i]||{};
-    const id=String(item.StudentID||'').trim();
-    if(!id){addIssue(item,'ไม่พบรหัสนักเรียนในข้อมูลรูปอ้างอิง');continue;}
-    if(seenIds.has(id)){addIssue(item,'พบรหัสนักเรียนซ้ำในข้อมูลที่ส่งมา');continue;}
-    seenIds.add(id);
-    setStatus('กำลังวิเคราะห์รูปอ้างอิง '+(i+1)+' / '+students.length+' คน...','');
-    try{
-      const img=await imageFromData(item);
-      const found=await detectFaces(img).withFaceLandmarks(true).withFaceDescriptors();
-      if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรเปลี่ยนเป็นภาพใบหน้าตรงที่สว่างและชัดเจน');continue;}
-      if(found.length!==1){addIssue(item,'พบใบหน้ามากกว่า 1 คนในรูป · กรุณาใช้รูปนักเรียนคนเดียว');continue;}
-      if(!found[0].descriptor){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');continue;}
-      if(Number(found[0].detection.score||0)<0.42){addIssue(item,'ใบหน้าในรูปไม่ชัดหรือถูกบัง · คะแนนตรวจจับต่ำ');continue;}
-      if(found[0].detection.box.width<32||found[0].detection.box.height<32){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');continue;}
-      references.push({id:id,descriptor:found[0].descriptor});
-      referenceNames.set(id,{FullName:String(item.FullName||id),Number:String(item.Number||'')});
-      rosterById.set(id,{StudentID:id,FullName:String(item.FullName||id),Number:String(item.Number||'')});
-    }catch(error){
-      addIssue(item,'อ่านหรือวิเคราะห์รูปไม่สำเร็จ: '+String(error&&error.message||error||'ไม่ทราบสาเหตุ').slice(0,150));
-    }
+  // วิเคราะห์รูปเป็นชุดย่อย 3 รูปพร้อมกันเพื่อลดเวลารอ โดยจำกัด concurrency กันเครื่องค้าง
+  for(let start=0;start<students.length;start+=3){
+    const batch=students.slice(start,start+3);
+    setStatus('กำลังวิเคราะห์รูปอ้างอิง '+Math.min(start+batch.length,students.length)+' / '+students.length+' คน...','');
+    await Promise.all(batch.map(async(item,index)=>{
+      item=item||{};
+      const id=String(item.StudentID||'').trim();
+      if(!id){addIssue(item,'ไม่พบรหัสนักเรียนในข้อมูลรูปอ้างอิง');return;}
+      if(seenIds.has(id)){addIssue(item,'พบรหัสนักเรียนซ้ำในข้อมูลที่ส่งมา');return;}
+      seenIds.add(id);
+      try{
+        const img=await imageFromData(item);
+        const found=await detectFaces(img).withFaceLandmarks(true).withFaceDescriptors();
+        if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรเปลี่ยนเป็นภาพใบหน้าตรงที่สว่างและชัดเจน');return;}
+        if(found.length!==1){addIssue(item,'พบใบหน้ามากกว่า 1 คนในรูป · กรุณาใช้รูปนักเรียนคนเดียว');return;}
+        if(!found[0].descriptor){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');return;}
+        if(Number(found[0].detection.score||0)<0.30){addIssue(item,'ใบหน้าในรูปไม่ชัดหรือถูกบัง · คะแนนตรวจจับต่ำ');return;}
+        if(found[0].detection.box.width<24||found[0].detection.box.height<24){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');return;}
+        references.push({id:id,descriptor:found[0].descriptor});
+        referenceNames.set(id,{FullName:String(item.FullName||id),Number:String(item.Number||'')});
+        rosterById.set(id,{StudentID:id,FullName:String(item.FullName||id),Number:String(item.Number||'')});
+      }catch(error){
+        addIssue(item,'อ่านหรือวิเคราะห์รูปไม่สำเร็จ: '+String(error&&error.message||error||'ไม่ทราบสาเหตุ').slice(0,150));
+      }
+    }));
   }
 
   const duplicateIds=new Set();const duplicateWith=new Map();
@@ -470,7 +460,7 @@ async function detectionTick(){
     }catch(primaryError){
       // หากตัวตรวจจับหลักเกิดข้อผิดพลาดระหว่างทำงาน ให้ลอง TinyFaceDetector ที่โหลดไว้แล้วอีกครั้ง
       console.warn('Primary face detector failed; retrying with TinyFaceDetector',primaryError);
-      smallDetections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.15}))
+      smallDetections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.12}))
         .withFaceLandmarks(true).withFaceDescriptors();
     }
     // Avoid face-api resizeResults with chained descriptor results; use scaled coordinates and scale boxes when drawing.
