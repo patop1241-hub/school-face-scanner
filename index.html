@@ -424,7 +424,7 @@ function speakTextFromUserAction(text){
 function makeStudentAnnouncement(student){
   const fullName=String(student&&student.FullName||'').trim();
   if(!fullName)return '';
-  const hasTitle=/^(เด็กหญิง|เด็กชาย|ด\\.ญ\\.?|ด\\.ช\\.?|นางสาว|นาง|นาย)/.test(fullName);
+  const hasTitle=/^(เด็กหญิง|เด็กชาย|ด\.ญ\.?|ด\.ช\.?|นางสาว|นาง|นาย)/.test(fullName);
   return (hasTitle?fullName:'นักเรียน '+fullName)+' มาเรียน';
 }
 function speakTextFromUserAction(text){
