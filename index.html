@@ -179,12 +179,29 @@ async function buildMatcher(data){
       try{
         const img=await imageFromData(item);
         const found=await detectFaces(img).withFaceLandmarks(true).withFaceDescriptors();
-        if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรเปลี่ยนเป็นภาพใบหน้าตรงที่สว่างและชัดเจน');return;}
-        if(found.length!==1){addIssue(item,'พบใบหน้ามากกว่า 1 คนในรูป · กรุณาใช้รูปนักเรียนคนเดียว');return;}
-        if(!found[0].descriptor){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');return;}
-        if(Number(found[0].detection.score||0)<0.30){addIssue(item,'ใบหน้าในรูปไม่ชัดหรือถูกบัง · คะแนนตรวจจับต่ำ');return;}
-        if(found[0].detection.box.width<24||found[0].detection.box.height<24){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');return;}
-        references.push({id:id,descriptor:found[0].descriptor});
+        if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรใช้ภาพใบหน้าที่สว่างและชัดเจน');return;}
+        // ถ้ารูปอ้างอิงมีหลายคน ให้เลือกใบหน้าที่ใหญ่ที่สุดเป็นตัวแทนของนักเรียนคนนี้
+        // ใช้ความใกล้ศูนย์กลางภาพเป็นตัวตัดสินกรณีขนาดใบหน้าใกล้เคียงกัน
+        const imageCenterX=img.naturalWidth/2,imageCenterY=img.naturalHeight/2;
+        const rankedFaces=found.map(face=>{
+          const box=face&&face.detection&&face.detection.box;
+          if(!box||!face.descriptor)return null;
+          const width=Number(box.width||0),height=Number(box.height||0);
+          const area=width*height;
+          const centerX=Number(box.x||0)+width/2,centerY=Number(box.y||0)+height/2;
+          const dx=(centerX-imageCenterX)/Math.max(1,img.naturalWidth);
+          const dy=(centerY-imageCenterY)/Math.max(1,img.naturalHeight);
+          const centerPenalty=Math.sqrt(dx*dx+dy*dy);
+          return {face:face,area:area,centerPenalty:centerPenalty,score:area/(1+centerPenalty*2)};
+        }).filter(Boolean).sort((a,b)=>b.score-a.score);
+        if(!rankedFaces.length){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');return;}
+        const selectedFace=rankedFaces[0].face;
+        if(found.length>1){
+          addIssue(item,'รูปมีใบหน้า '+found.length+' คน · ระบบเลือกใบหน้าที่ใหญ่ที่สุดและอยู่ใกล้กลางภาพเป็นรูปอ้างอิง กรุณาตรวจสอบว่าเป็นนักเรียนคนนี้');
+        }
+        if(Number(selectedFace.detection.score||0)<0.25){addIssue(item,'ใบหน้าที่เลือกในรูปไม่ชัดหรือถูกบัง · กรุณาเปลี่ยนภาพให้ชัดเจน');return;}
+        if(Number(selectedFace.detection.box.width||0)<20||Number(selectedFace.detection.box.height||0)<20){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');return;}
+        references.push({id:id,descriptor:selectedFace.descriptor});
         referenceNames.set(id,{FullName:String(item.FullName||id),Number:String(item.Number||'')});
         rosterById.set(id,{StudentID:id,FullName:String(item.FullName||id),Number:String(item.Number||'')});
       }catch(error){
@@ -193,25 +210,28 @@ async function buildMatcher(data){
     }));
   }
 
-  const duplicateIds=new Set();const duplicateWith=new Map();
+  const duplicateWarnings=new Set();
   for(let i=0;i<references.length;i++){
     for(let j=i+1;j<references.length;j++){
       if(faceApi.euclideanDistance(references[i].descriptor,references[j].descriptor)<=0.20){
         const a=references[i].id,b=references[j].id;
-        duplicateIds.add(a);duplicateIds.add(b);
-        duplicateWith.set(a,referenceNames.get(b));
-        duplicateWith.set(b,referenceNames.get(a));
+        if(!duplicateWarnings.has(a)){
+          const current=referenceNames.get(a)||{},other=referenceNames.get(b)||{};
+          addIssue({StudentID:a,FullName:current.FullName||a,Number:current.Number||''},
+            'รูปอ้างอิงคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มาก · ระบบยังเก็บรูปนี้ไว้ แต่จะไม่ยืนยันหากใบหน้าที่สแกนแยกความแตกต่างไม่ได้');
+          duplicateWarnings.add(a);
+        }
+        if(!duplicateWarnings.has(b)){
+          const current=referenceNames.get(b)||{},other=referenceNames.get(a)||{};
+          addIssue({StudentID:b,FullName:current.FullName||b,Number:current.Number||''},
+            'รูปอ้างอิงคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มาก · ระบบยังเก็บรูปนี้ไว้ แต่จะไม่ยืนยันหากใบหน้าที่สแกนแยกความแตกต่างไม่ได้');
+          duplicateWarnings.add(b);
+        }
       }
     }
   }
-  duplicateIds.forEach(id=>{
-    const current=referenceNames.get(id)||{};
-    const other=duplicateWith.get(id)||{};
-    addIssue({StudentID:id,FullName:current.FullName||id,Number:current.Number||''},
-      'รูปใบหน้าซ้ำหรือคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มากผิดปกติ · กรุณาตรวจสอบว่าใช้รูปถูกคน');
-    rosterById.delete(id);
-  });
-  referenceDescriptors=references.filter(ref=>!duplicateIds.has(ref.id));
+  // อย่าลบแม่แบบของนักเรียนโดยอัตโนมัติเมื่อพบรูปคล้ายกัน ให้ตัวแยกความต่างตอนสแกนจริงเป็นผู้ตัดสิน
+  referenceDescriptors=references;
   $('referenceCount').textContent=referenceDescriptors.length+' / '+totalForDisplay;
   $('classLabel').textContent=String(data.classLabel||'');
   renderReferenceIssues(issues);
@@ -461,7 +481,8 @@ function speakStudentName(student){
   if(!phrase)return;
   speechQueue.push({phrase:phrase,student:student});
   if(!speechUnlocked){
-    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยัน '+String(student.FullName||'นักเรียน')+' แล้ว · กรุณากด “เปิดเสียงอ่านชื่อ” หรือ “ทดสอบเสียง” หนึ่งครั้งเพื่ออนุญาตเสียงอัตโนมัติ','level':'warn'});
+    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยัน '+String(student.FullName||'นักเรียน')+' แล้ว · ส่งคำสั่งอ่านชื่อไปยังระบบหลัก','level':'warn'});
+    sendParent('SCHOOL_FACE_SPEECH_FALLBACK',{StudentID:String(student.StudentID||''),FullName:String(student.FullName||'')});
     return;
   }
   drainSpeechQueue();
