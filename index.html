@@ -350,7 +350,12 @@ function drawBoxes(detections){
   if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
   detections.forEach(item=>{
-    const box=item.detection.box,drawX=canvas.width-box.x-box.width,student=item.student,color=student?'#4ade80':(item.candidate?'#fbbf24':'#f87171');
+    // Detection coordinates are generated from the scaled inference canvas. Scale them to the live video canvas here.
+    const rawBox=item.detection&&item.detection.box;
+    if(!rawBox||!Number.isFinite(rawBox.x)||!Number.isFinite(rawBox.y)||!Number.isFinite(rawBox.width)||!Number.isFinite(rawBox.height))return;
+    const sx=canvas.width/Math.max(1,detectionCanvas&&detectionCanvas.width||canvas.width),sy=canvas.height/Math.max(1,detectionCanvas&&detectionCanvas.height||canvas.height);
+    const box={x:rawBox.x*sx,y:rawBox.y*sy,width:rawBox.width*sx,height:rawBox.height*sy};
+    const drawX=canvas.width-box.x-box.width,student=item.student,color=student?'#4ade80':(item.candidate?'#fbbf24':'#f87171');
     const lw=Math.max(3,canvas.width/360),corner=Math.min(box.width,box.height)*0.22;
     ctx.save();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.shadowColor=color;ctx.shadowBlur=12;
     ctx.beginPath();
@@ -468,13 +473,14 @@ async function detectionTick(){
       smallDetections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.15}))
         .withFaceLandmarks(true).withFaceDescriptors();
     }
-    const detections=faceApi.resizeResults(smallDetections,{width:frameWidth,height:frameHeight});
+    // Avoid face-api resizeResults with chained descriptor results; use scaled coordinates and scale boxes when drawing.
+    const detections=smallDetections||[];
     const now=Date.now();
     if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
     // โหมดเช็คชื่อกำหนดให้มีใบหน้าเพียงคนเดียวต่อครั้ง ป้องกันการจับสลับคน/สลับรหัสในเฟรมเดียวกัน
     if(detections.length!==1){resetCandidate();drawBoxes(detections.map(d=>({detection:d,label:'กรุณาให้เข้ากล้องทีละคน'})));setStatus('พบมากกว่า 1 ใบหน้า · กรุณาให้เข้ากล้องทีละคนเพื่อป้องกันการเช็คชื่อผิด','warn');return;}
-    const detection=detections[0];const box=detection.detection.box;const score=Number(detection.detection.score||0);
-    if(score<0.42||box.width<55||box.height<55){resetCandidate();drawBoxes([{detection,label:'ขยับเข้าใกล้กล้องและจัดแสงให้สว่าง'}]);setStatus('ภาพใบหน้ายังไม่ชัดหรืออยู่ไกลเกินไป · กรุณาขยับเข้าใกล้กล้อง','warn');return;}
+    const detection=detections[0];const box=detection&&detection.detection&&detection.detection.box;const score=Number(detection&&detection.detection&&detection.detection.score||0);
+    if(!box||!Number.isFinite(box.x)||score<0.30||box.width<35||box.height<35){resetCandidate();drawBoxes([{detection,label:'ขยับเข้าใกล้กล้องและจัดแสงให้สว่าง'}]);setStatus('ภาพใบหน้ายังไม่ชัดหรืออยู่ไกลเกินไป · กรุณาขยับเข้าใกล้กล้อง','warn');return;}
     const best=findBestStudentMatch(detection.descriptor);
     if(!best){resetCandidate();drawBoxes([{detection,label:'ไม่มีรูปอ้างอิงสำหรับเปรียบเทียบ'}]);setStatus('ตรวจพบใบหน้า แต่ยังไม่มีรูปอ้างอิงที่ใช้เปรียบเทียบได้','warn');return;}
     if(!best.accepted){
@@ -502,7 +508,7 @@ async function detectionTick(){
       drawBoxes([{detection,label:'กำลังตรวจสอบความตรงกัน '+candidateState.hits+'/'+MATCH_REQUIRED_HITS+' เฟรม',candidate:true}]);
       setStatus('พบใบหน้าที่อาจตรงกับทะเบียน · กำลังยืนยันซ้ำ '+candidateState.hits+'/'+MATCH_REQUIRED_HITS+' เฟรม · ยังไม่บันทึกชื่อ','');
     }
-  }catch(error){resetCandidate();console.warn('Face detection loop',error);setStatus('ตรวจจับภาพไม่สำเร็จ: '+String(error&&error.message||error),'warn');}
+  }catch(error){resetCandidate();console.error('Face detection loop',error);setStatus('ตรวจจับภาพไม่สำเร็จ: '+String(error&&error.message||error),'warn');}
   finally{processing=false;if(scanning)scheduleDetection(350);}
 }
 
