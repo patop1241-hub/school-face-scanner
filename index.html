@@ -523,7 +523,8 @@ function addRecognized(studentId,distance,margin,hits){
   const readLastButton=$('voiceReadLastBtn');if(readLastButton)readLastButton.disabled=false;
   $('matchedCount').textContent=String(matched.size);
   // ส่งผลยืนยันไปยังหน้าระบบหลัก ซึ่งเป็นผู้เล่นเสียงเพียงจุดเดียวเพื่อไม่ให้เสียงจาก popup ชนกัน
-  if(voiceEnabled)speakStudentName(student);\n  sendParent('SCHOOL_FACE_MATCH',{matches:[{StudentID:studentId,FullName:student.FullName,Distance:Number(distance),Margin:Number(margin),ConsecutiveHits:Number(hits)}]});
+  if(voiceEnabled)speakStudentName(student);
+  sendParent('SCHOOL_FACE_MATCH',{matches:[{StudentID:studentId,FullName:student.FullName,Distance:Number(distance),Margin:Number(margin),ConsecutiveHits:Number(hits)}]});
   setStatus('ยืนยันใบหน้าตรงกับทะเบียน: '+student.FullName,'success');
 }
 async function detectionTick(){
