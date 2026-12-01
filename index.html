@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#101827">
-<title>ระบบตรวจใบหน้า LIVE V4 · โรงเรียน</title>
+<title>ระบบตรวจใบหน้า LIVE V5 · โรงเรียน</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121e31;--line:#293a54;--text:#e6eefb;--muted:#a6b5ca;--blue:#60a5fa;--green:#4ade80;--red:#f87171;--amber:#fbbf24}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 12% 0,#172c4c 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -37,7 +37,7 @@
         <video id="video" autoplay muted playsinline></video>
         <canvas id="overlay"></canvas>
         <div id="cameraPlaceholder" class="camera-placeholder">กล้องจะเริ่มทำงานหลังจากครูอนุญาตแล้ว</div>
-        <span id="cameraTag" class="camera-tag hidden">LIVE · FACE DETECTION · V4</span>
+        <span id="cameraTag" class="camera-tag hidden">LIVE · FACE DETECTION · V5</span>
         <div id="permissionGate" class="permission-gate">
           <div class="permission-card">
             <div class="permission-icon"><i>▣</i></div>
@@ -81,7 +81,8 @@ const $=id=>document.getElementById(id);
 const MATCH_MAX_DISTANCE=0.60;
 const MATCH_MIN_MARGIN=0.02;
 const MATCH_REQUIRED_HITS=5;
-const MATCH_MAX_GAP_MS=1600;
+// เว้นช่วงตามเวลา inference จริง: เครื่องช้าจะไม่รีเซ็ตจำนวนเฟรมซ้ำตลอด
+const MATCH_MAX_GAP_MS=6000;
 let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let faceApi=null;let faceDetectorType='ssd';let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
 
 function setStatus(message,level){const text=String(message||'');const el=$('status');el.textContent=text;el.className='status'+(level?' '+level:'');sendParent('SCHOOL_FACE_STATUS',{message:text,level:level||'info'});}
@@ -446,12 +447,18 @@ async function detectionTick(){
       return;
     }
     if(!detectionCanvas)detectionCanvas=document.createElement('canvas');
-    if(detectionCanvas.width!==frameWidth)detectionCanvas.width=frameWidth;
-    if(detectionCanvas.height!==frameHeight)detectionCanvas.height=frameHeight;
+    // ลดเฉพาะภาพที่ใช้คำนวณ เพื่อให้ SSD ทำงานได้แม้บนโน้ตบุ๊กทั่วไป
+    // จากนั้นขยายพิกัด detection กลับไปยังขนาดวิดีโอจริงก่อนวาดกรอบ
+    const inferenceScale=Math.min(1,800/frameWidth);
+    const inferenceWidth=Math.max(320,Math.round(frameWidth*inferenceScale));
+    const inferenceHeight=Math.max(240,Math.round(frameHeight*inferenceScale));
+    if(detectionCanvas.width!==inferenceWidth)detectionCanvas.width=inferenceWidth;
+    if(detectionCanvas.height!==inferenceHeight)detectionCanvas.height=inferenceHeight;
     const frameContext=detectionCanvas.getContext('2d',{willReadFrequently:true});
     if(!frameContext)throw new Error('ไม่สามารถเตรียมภาพจากกล้องสำหรับตรวจจับได้');
-    frameContext.drawImage(video,0,0,frameWidth,frameHeight);
-    const detections=await detectFaces(detectionCanvas).withFaceLandmarks(true).withFaceDescriptors();
+    frameContext.drawImage(video,0,0,inferenceWidth,inferenceHeight);
+    const smallDetections=await detectFaces(detectionCanvas).withFaceLandmarks(true).withFaceDescriptors();
+    const detections=faceApi.resizeResults(smallDetections,{width:frameWidth,height:frameHeight});
     const now=Date.now();
     if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
     // โหมดเช็คชื่อกำหนดให้มีใบหน้าเพียงคนเดียวต่อครั้ง ป้องกันการจับสลับคน/สลับรหัสในเฟรมเดียวกัน
@@ -486,7 +493,7 @@ async function detectionTick(){
       setStatus('พบใบหน้าที่อาจตรงกับทะเบียน · กำลังยืนยันซ้ำ '+candidateState.hits+'/'+MATCH_REQUIRED_HITS+' เฟรม · ยังไม่บันทึกชื่อ','');
     }
   }catch(error){resetCandidate();console.warn('Face detection loop',error);setStatus('ตรวจจับภาพไม่สำเร็จ: '+String(error&&error.message||error),'warn');}
-  finally{processing=false;if(scanning)scheduleDetection(800);}
+  finally{processing=false;if(scanning)scheduleDetection(350);}
 }
 
 function scheduleDetection(delay){if(loopTimer)clearTimeout(loopTimer);if(scanning)loopTimer=setTimeout(detectionTick,delay||850);}
