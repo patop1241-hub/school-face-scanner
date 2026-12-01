@@ -336,34 +336,45 @@ function stopCamera(notify,showPermissionGate){
   if(notify){sendParent('SCHOOL_FACE_STOPPED',{});}
 }
 function drawBoxes(detections){
-  const video=$('video'),canvas=$('overlay');if(!video.videoWidth||!video.videoHeight)return;
-  if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
-  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
-  detections.forEach(item=>{
-    // Detection coordinates are generated from the scaled inference canvas. Scale them to the live video canvas here.
-    const rawBox=item.detection&&item.detection.box;
-    if(!rawBox||!Number.isFinite(rawBox.x)||!Number.isFinite(rawBox.y)||!Number.isFinite(rawBox.width)||!Number.isFinite(rawBox.height))return;
-    const sx=canvas.width/Math.max(1,detectionCanvas&&detectionCanvas.width||canvas.width),sy=canvas.height/Math.max(1,detectionCanvas&&detectionCanvas.height||canvas.height);
-    const box={x:rawBox.x*sx,y:rawBox.y*sy,width:rawBox.width*sx,height:rawBox.height*sy};
-    const drawX=canvas.width-box.x-box.width,student=item.student,color=student?'#4ade80':(item.candidate?'#fbbf24':'#f87171');
-    const lw=Math.max(3,canvas.width/360),corner=Math.min(box.width,box.height)*0.22;
-    ctx.save();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.shadowColor=color;ctx.shadowBlur=12;
-    ctx.beginPath();
-    ctx.moveTo(drawX+corner,box.y);ctx.lineTo(drawX,box.y);ctx.lineTo(drawX,box.y+corner);
-    ctx.moveTo(drawX+box.width-corner,box.y);ctx.lineTo(drawX+box.width,box.y);ctx.lineTo(drawX+box.width,box.y+corner);
-    ctx.moveTo(drawX,box.y+box.height-corner);ctx.lineTo(drawX,box.y+box.height);ctx.lineTo(drawX+corner,box.y+box.height);
-    ctx.moveTo(drawX+box.width-corner,box.y+box.height);ctx.lineTo(drawX+box.width,box.y+box.height);ctx.lineTo(drawX+box.width,box.y+box.height-corner);
-    ctx.stroke();ctx.shadowBlur=0;
-    ctx.lineWidth=Math.max(1,canvas.width/900);ctx.globalAlpha=.65;ctx.strokeRect(drawX,box.y,box.width,box.height);ctx.globalAlpha=1;
+  const video=$('video'),canvas=$('overlay');
+  if(!video||!canvas||!video.videoWidth||!video.videoHeight)return;
+  if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){
+    canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+  }
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const sourceWidth=Math.max(1,Number(detectionCanvas&&detectionCanvas.width)||canvas.width);
+  const sourceHeight=Math.max(1,Number(detectionCanvas&&detectionCanvas.height)||canvas.height);
+  const sx=canvas.width/sourceWidth,sy=canvas.height/sourceHeight;
+  (Array.isArray(detections)?detections:[]).forEach(item=>{
+    // รองรับทั้งผลลัพธ์ FaceDetection และ FullFaceDescription จาก face-api.js
+    const face=item&&item.detection?item.detection:item;
+    const rawBox=face&&(face.box||face._box);
+    if(!rawBox)return;
+    const bx=Number(rawBox.x),by=Number(rawBox.y),bw=Number(rawBox.width),bh=Number(rawBox.height);
+    if(![bx,by,bw,bh].every(Number.isFinite)||bw<=0||bh<=0)return;
+    const box={x:bx*sx,y:by*sy,width:bw*sx,height:bh*sy};
+    // วิดีโอถูก mirror ด้วย CSS จึง mirror เฉพาะพิกัดกรอบ ไม่ mirror ตัวอักษร
+    const drawX=Math.max(0,Math.min(canvas.width-box.width,canvas.width-box.x-box.width));
+    const drawY=Math.max(0,Math.min(canvas.height-box.height,box.y));
+    const student=item&&item.student;
+    const color=student?'#4ade80':(item&&item.candidate?'#fbbf24':'#22c55e');
+    const lineWidth=Math.max(4,canvas.width/320);
+    const label=String(student&&student.FullName||(item&&item.label)||'ตรวจพบใบหน้า');
+    ctx.save();
+    ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.shadowColor=color;ctx.shadowBlur=10;
+    ctx.strokeRect(drawX,drawY,box.width,box.height);
+    ctx.shadowBlur=0;
+    ctx.font='bold '+Math.max(18,canvas.width/48)+'px system-ui,sans-serif';
+    const tagHeight=Math.max(34,canvas.width/24);
+    const maxTagWidth=Math.max(80,canvas.width-drawX-4);
+    const tagWidth=Math.min(maxTagWidth,Math.max(100,ctx.measureText(label).width+24));
+    const tagY=Math.max(0,drawY-tagHeight-4);
+    ctx.fillStyle=color;ctx.fillRect(drawX,tagY,tagWidth,tagHeight);
+    ctx.fillStyle='#07111f';ctx.textBaseline='middle';
+    ctx.fillText(label,drawX+10,tagY+tagHeight/2,Math.max(40,tagWidth-18));
     ctx.restore();
-    const label=student?student.FullName:(item.label||(item.candidate?'กำลังตรวจสอบ':'ไม่พบในชั้นนี้'));
-    ctx.font='bold '+Math.max(15,canvas.width/55)+'px system-ui';const textWidth=ctx.measureText(label).width;
-    const tagH=Math.max(27,canvas.width/28),tagW=Math.max(70,Math.min(textWidth+20,canvas.width-drawX-8)),top=Math.max(0,box.y-tagH-5);
-    ctx.fillStyle=color;const x=drawX,y=top,r=Math.min(7,tagH/4);
-    ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+tagW-r,y);ctx.quadraticCurveTo(x+tagW,y,x+tagW,y+r);ctx.lineTo(x+tagW,y+tagH-r);ctx.quadraticCurveTo(x+tagW,y+tagH,x+tagW-r,y+tagH);ctx.lineTo(x+r,y+tagH);ctx.quadraticCurveTo(x,y+tagH,x,y+tagH-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();ctx.fill();
-    ctx.fillStyle='#07111f';
-    // ปรับจุดเริ่มข้อความให้สัมพันธ์กับตำแหน่งกรอบจริงและจำกัดข้อความให้อยู่ภายใน Canvas
-    ctx.fillText(label,x+8,top+Math.max(18,canvas.width/48),Math.max(30,tagW-16));
   });
 }
 function resetCandidate(){candidateState={id:'',hits:0,last:0,distances:[]};}
@@ -467,6 +478,8 @@ async function detectionTick(){
     const detections=smallDetections||[];
     const now=Date.now();
     if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
+    // วาดกรอบทันทีที่ตรวจพบใบหน้า ไม่ต้องรอให้จับคู่ชื่อสำเร็จก่อน
+    drawBoxes(detections.map(d=>({detection:d,label:'ตรวจพบใบหน้า',candidate:true})));
     // โหมดเช็คชื่อกำหนดให้มีใบหน้าเพียงคนเดียวต่อครั้ง ป้องกันการจับสลับคน/สลับรหัสในเฟรมเดียวกัน
     if(detections.length!==1){resetCandidate();drawBoxes(detections.map(d=>({detection:d,label:'กรุณาให้เข้ากล้องทีละคน'})));setStatus('พบมากกว่า 1 ใบหน้า · กรุณาให้เข้ากล้องทีละคนเพื่อป้องกันการเช็คชื่อผิด','warn');return;}
     const detection=detections[0];const box=detection&&detection.detection&&detection.detection.box;const score=Number(detection&&detection.detection&&detection.detection.score||0);
