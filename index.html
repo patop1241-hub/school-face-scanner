@@ -549,8 +549,7 @@ function addRecognized(studentId,distance,margin,hits){
   lastMatchedStudent=student;
   const readLastButton=$('voiceReadLastBtn');if(readLastButton)readLastButton.disabled=false;
   $('matchedCount').textContent=String(matched.size);
-  // อ่านชื่อหลังยืนยันรหัสนักเรียนแล้วเท่านั้น และจัดคิวหากมีหลายคนผ่านต่อเนื่องกัน
-  speakStudentName(student);
+  // ส่งผลยืนยันไปยังหน้าระบบหลัก ซึ่งเป็นผู้เล่นเสียงเพียงจุดเดียวเพื่อไม่ให้เสียงจาก popup ชนกัน
   sendParent('SCHOOL_FACE_MATCH',{matches:[{StudentID:studentId,FullName:student.FullName,Distance:Number(distance),Margin:Number(margin),ConsecutiveHits:Number(hits)}]});
   setStatus('ยืนยันใบหน้าตรงกับทะเบียน: '+student.FullName,'success');
 }
