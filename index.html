@@ -360,14 +360,15 @@ function drawBoxes(detections){
     ctx.moveTo(drawX+box.width-corner,box.y+box.height);ctx.lineTo(drawX+box.width,box.y+box.height);ctx.lineTo(drawX+box.width,box.y+box.height-corner);
     ctx.stroke();ctx.shadowBlur=0;
     ctx.lineWidth=Math.max(1,canvas.width/900);ctx.globalAlpha=.65;ctx.strokeRect(drawX,box.y,box.width,box.height);ctx.globalAlpha=1;
-    const cx=drawX+box.width/2,cy=box.y+box.height/2,rad=Math.max(4,canvas.width/100);
-    ctx.beginPath();ctx.arc(cx,cy,rad,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(cx-rad*1.8,cy);ctx.lineTo(cx+rad*1.8,cy);ctx.moveTo(cx,cy-rad*1.8);ctx.lineTo(cx,cy+rad*1.8);ctx.stroke();ctx.restore();
+    ctx.restore();
     const label=student?student.FullName:(item.label||(item.candidate?'กำลังตรวจสอบ':'ไม่พบในชั้นนี้'));
     ctx.font='bold '+Math.max(15,canvas.width/55)+'px system-ui';const textWidth=ctx.measureText(label).width;
     const tagH=Math.max(27,canvas.width/28),tagW=Math.max(70,Math.min(textWidth+20,canvas.width-drawX-8)),top=Math.max(0,box.y-tagH-5);
     ctx.fillStyle=color;const x=drawX,y=top,r=Math.min(7,tagH/4);
     ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+tagW-r,y);ctx.quadraticCurveTo(x+tagW,y,x+tagW,y+r);ctx.lineTo(x+tagW,y+tagH-r);ctx.quadraticCurveTo(x+tagW,y+tagH,x+tagW-r,y+tagH);ctx.lineTo(x+r,y+tagH);ctx.quadraticCurveTo(x,y+tagH,x,y+tagH-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();ctx.fill();
-    ctx.fillStyle='#07111f';ctx.fillText(label,drawX+8,top+Math.max(18,canvas.width/48),Math.max(30,tagW-16));
+    ctx.fillStyle='#07111f';
+    // ปรับจุดเริ่มข้อความให้สัมพันธ์กับตำแหน่งกรอบจริงและจำกัดข้อความให้อยู่ภายใน Canvas
+    ctx.fillText(label,x+8,top+Math.max(18,canvas.width/48),Math.max(30,tagW-16));
   });
 }
 function resetCandidate(){candidateState={id:'',hits:0,last:0,distances:[]};}
@@ -449,15 +450,24 @@ async function detectionTick(){
     if(!detectionCanvas)detectionCanvas=document.createElement('canvas');
     // ลดเฉพาะภาพที่ใช้คำนวณ เพื่อให้ SSD ทำงานได้แม้บนโน้ตบุ๊กทั่วไป
     // จากนั้นขยายพิกัด detection กลับไปยังขนาดวิดีโอจริงก่อนวาดกรอบ
-    const inferenceScale=Math.min(1,800/frameWidth);
-    const inferenceWidth=Math.max(320,Math.round(frameWidth*inferenceScale));
-    const inferenceHeight=Math.max(240,Math.round(frameHeight*inferenceScale));
+    // ลดขนาดภาพโดยรักษาสัดส่วนเดิมทุกครั้ง (ห้ามบังคับขั้นต่ำ width/height แยกกัน เพราะจะทำให้ภาพบิดเบี้ยวและตรวจจับผิด)
+    const inferenceScale=Math.min(1,800/Math.max(frameWidth,frameHeight));
+    const inferenceWidth=Math.max(1,Math.round(frameWidth*inferenceScale));
+    const inferenceHeight=Math.max(1,Math.round(frameHeight*inferenceScale));
     if(detectionCanvas.width!==inferenceWidth)detectionCanvas.width=inferenceWidth;
     if(detectionCanvas.height!==inferenceHeight)detectionCanvas.height=inferenceHeight;
     const frameContext=detectionCanvas.getContext('2d',{willReadFrequently:true});
     if(!frameContext)throw new Error('ไม่สามารถเตรียมภาพจากกล้องสำหรับตรวจจับได้');
     frameContext.drawImage(video,0,0,inferenceWidth,inferenceHeight);
-    const smallDetections=await detectFaces(detectionCanvas).withFaceLandmarks(true).withFaceDescriptors();
+    let smallDetections;
+    try{
+      smallDetections=await detectFaces(detectionCanvas).withFaceLandmarks(true).withFaceDescriptors();
+    }catch(primaryError){
+      // หากตัวตรวจจับหลักเกิดข้อผิดพลาดระหว่างทำงาน ให้ลอง TinyFaceDetector ที่โหลดไว้แล้วอีกครั้ง
+      console.warn('Primary face detector failed; retrying with TinyFaceDetector',primaryError);
+      smallDetections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.15}))
+        .withFaceLandmarks(true).withFaceDescriptors();
+    }
     const detections=faceApi.resizeResults(smallDetections,{width:frameWidth,height:frameHeight});
     const now=Date.now();
     if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
