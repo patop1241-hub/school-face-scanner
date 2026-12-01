@@ -86,7 +86,7 @@ const MATCH_MIN_MARGIN=0.02;
 const MATCH_REQUIRED_HITS=5;
 // เว้นช่วงตามเวลา inference จริง: เครื่องช้าจะไม่รีเซ็ตจำนวนเฟรมซ้ำตลอด
 const MATCH_MAX_GAP_MS=6000;
-let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let speechQueue=[];let speechBusy=false;let lastMatchedStudent=null;let faceApi=null;let faceDetectorType='ssd';let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateState={id:'',hits:0,last:0,distances:[]};let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
+let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let speechUnlocked=false;let speechQueue=[];let speechBusy=false;let activeSpeechUtterance=null;let lastMatchedStudent=null;let faceApi=null;let faceDetectorType='ssd';let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateStates=new Map();let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
 
 function setStatus(message,level){const text=String(message||'');const el=$('status');el.textContent=text;el.className='status'+(level?' '+level:'');sendParent('SCHOOL_FACE_STATUS',{message:text,level:level||'info'});}
 function hostWindow(){if(window.opener&&!window.opener.closed)return window.opener;if(window.parent&&window.parent!==window)return window.parent;return null;}
@@ -381,7 +381,7 @@ function drawBoxes(detections){
     ctx.restore();
   });
 }
-function resetCandidate(){candidateState={id:'',hits:0,last:0,distances:[]};}
+function resetCandidate(){candidateStates.clear();}
 function findBestStudentMatch(descriptor){
   const ranked=referenceDescriptors.map(ref=>({id:ref.id,distance:faceApi.euclideanDistance(descriptor,ref.descriptor)})).sort((a,b)=>a.distance-b.distance);
   if(!ranked.length)return null;
@@ -429,19 +429,21 @@ function makeStudentAnnouncement(student){
 }
 function speakTextFromUserAction(text){
   if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
-    setStatus('เบราว์เซอร์นี้ไม่รองรับเสียงอ่านชื่อ · กรุณาใช้ Chrome หรือ Edge รุ่นปัจจุบัน','warn');
+    setStatus('เบราว์เซอร์นี้ไม่รองรับเสียงอ่านชื่อ · กรุณาใช้ Chrome หรือ Edge รุ่นปัจจุบัน','error');
     return false;
   }
   try{
+    speechUnlocked=true;
     const synth=window.speechSynthesis;
     const utterance=new SpeechSynthesisUtterance(String(text||'ทดสอบระบบเสียงอ่านชื่อนักเรียน'));
+    activeSpeechUtterance=utterance;
     const voices=synth.getVoices()||[];
     const thaiVoice=voices.find(voice=>/^th([-_]|$)/i.test(String(voice.lang||'')));
     utterance.lang='th-TH';utterance.rate=0.90;utterance.pitch=1;utterance.volume=1;
     if(thaiVoice)utterance.voice=thaiVoice;
-    utterance.onstart=()=>setStatus('กำลังเล่นเสียงทดสอบ · '+(thaiVoice?thaiVoice.name:'เสียงภาษาไทยตามค่าของ Chrome'),'success');
-    utterance.onend=()=>setStatus('ทดสอบเสียงเสร็จแล้ว','success');
-    utterance.onerror=event=>setStatus('เล่นเสียงไม่ได้ ('+String(event&&event.error||'ไม่ทราบสาเหตุ')+') · ตรวจสอบเสียงพูดภาษาไทยใน Windows/Chrome','error');
+    utterance.onstart=()=>setStatus('กำลังเล่นเสียง · '+(thaiVoice?thaiVoice.name:'เสียงภาษาไทยตามค่าของ Chrome'),'success');
+    utterance.onend=()=>{if(activeSpeechUtterance===utterance)activeSpeechUtterance=null;setStatus('เล่นเสียงทดสอบเสร็จแล้ว','success');drainSpeechQueue();};
+    utterance.onerror=event=>{if(activeSpeechUtterance===utterance)activeSpeechUtterance=null;setStatus('เล่นเสียงไม่ได้ ('+String(event&&event.error||'ไม่ทราบสาเหตุ')+') · ตรวจสอบเสียงพูดภาษาไทยใน Windows/Chrome','error');drainSpeechQueue();};
     synth.cancel();synth.resume();synth.speak(utterance);
     return true;
   }catch(error){
@@ -452,50 +454,54 @@ function speakTextFromUserAction(text){
 }
 function speakStudentName(student){
   if(!voiceEnabled){
-    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยันใบหน้าแล้ว แต่ปิดตัวเลือกเสียงอ่านชื่ออยู่ · กด “เปิดเสียงอ่านชื่อ” ในหน้าต่างกล้อง','level':'warn'});
+    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยันใบหน้าแล้ว แต่ปิดเสียงอ่านชื่ออยู่ · กด “เปิดเสียงอ่านชื่อ” ในหน้าต่างกล้อง','level':'warn'});
     return;
   }
   const phrase=makeStudentAnnouncement(student);
   if(!phrase)return;
-  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
-    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยันใบหน้าแล้ว แต่เบราว์เซอร์ไม่รองรับเสียงอ่านชื่อ','level':'warn'});
-    sendParent('SCHOOL_FACE_SPEECH_FALLBACK',{StudentID:String(student.StudentID||''),FullName:String(student.FullName||'')});
+  speechQueue.push({phrase:phrase,student:student});
+  if(!speechUnlocked){
+    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยัน '+String(student.FullName||'นักเรียน')+' แล้ว · กรุณากด “เปิดเสียงอ่านชื่อ” หรือ “ทดสอบเสียง” หนึ่งครั้งเพื่ออนุญาตเสียงอัตโนมัติ','level':'warn'});
     return;
   }
-  speechQueue.push({phrase:phrase,student:student,attempt:0});
   drainSpeechQueue();
 }
 function drainSpeechQueue(){
-  if(speechBusy||!speechQueue.length||!voiceEnabled)return;
+  if(speechBusy||!speechUnlocked||!voiceEnabled||!speechQueue.length)return;
   if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
   const item=speechQueue.shift();
   const synth=window.speechSynthesis;
-  let finished=false;
+  let finished=false,started=false;
   speechBusy=true;
   const finish=(error)=>{
-    if(finished)return;finished=true;
+    if(finished)return;
+    finished=true;
+    if(activeSpeechUtterance===utterance)activeSpeechUtterance=null;
     speechBusy=false;
     if(error){
-      const detail=String(error&&error.error||error||'ไม่ทราบสาเหตุ');
-      sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยัน '+String(item.student.FullName||'นักเรียน')+' แล้ว แต่ระบบเสียงอ่านชื่อไม่สำเร็จ ('+detail+')','level':'warn'});
+      const detail=String(error&&error.error||error.message||error||'ไม่ทราบสาเหตุ');
+      sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยัน '+String(item.student.FullName||'นักเรียน')+' แล้ว แต่เสียงอ่านไม่สำเร็จ ('+detail+') · กำลังส่งไปลองอ่านจากระบบหลัก','level':'warn'});
       sendParent('SCHOOL_FACE_SPEECH_FALLBACK',{StudentID:String(item.student.StudentID||''),FullName:String(item.student.FullName||'')});
     }else{
       sendParent('SCHOOL_FACE_STATUS',{message:'อ่านชื่อ '+String(item.student.FullName||'นักเรียน')+' มาเรียนแล้ว','level':'success'});
     }
-    if(speechQueue.length)setTimeout(drainSpeechQueue,180);
+    if(speechQueue.length)setTimeout(drainSpeechQueue,220);
   };
+  let utterance;
   try{
-    const utterance=new SpeechSynthesisUtterance(item.phrase);
+    utterance=new SpeechSynthesisUtterance(item.phrase);
+    activeSpeechUtterance=utterance;
     const voices=synth.getVoices()||[];
     const thaiVoice=voices.find(voice=>/^th([-_]|$)/i.test(String(voice.lang||'')));
-    utterance.lang='th-TH';utterance.rate=0.90;utterance.pitch=1;utterance.volume=1;
+    utterance.lang='th-TH';utterance.rate=0.88;utterance.pitch=1;utterance.volume=1;
     if(thaiVoice)utterance.voice=thaiVoice;
-    utterance.onstart=()=>sendParent('SCHOOL_FACE_STATUS',{message:'กำลังอ่านชื่อ '+String(item.student.FullName||'นักเรียน')+'...','level':'success'});
+    utterance.onstart=()=>{started=true;sendParent('SCHOOL_FACE_STATUS',{message:'กำลังอ่านชื่อ '+String(item.student.FullName||'นักเรียน')+' มาเรียน','level':'success'});};
     utterance.onend=()=>finish(null);
     utterance.onerror=event=>finish(event||new Error('speech-error'));
     synth.resume();
     synth.speak(utterance);
-    setTimeout(()=>{if(!finished&&speechBusy)finish(new Error('timeout'));},15000);
+    // Chrome บางเครื่องไม่ยิง onstart เมื่อ speech ถูกบล็อก จึง fallback หลังรอช่วงสั้น ๆ
+    setTimeout(()=>{if(!started&&!finished)finish(new Error('เสียงไม่เริ่มเล่นภายในเวลาที่กำหนด'));},4500);
   }catch(error){
     console.error('Speech synthesis failed',error);
     finish(error);
@@ -529,21 +535,13 @@ function addRecognized(studentId,distance,margin,hits){
 }
 async function detectionTick(){
   if(!scanning||processing)return;
-  const video=$('video');if(!video||video.readyState<2||!referenceDescriptors.length){scheduleDetection(500);return;}
+  const video=$('video');
+  if(!video||video.readyState<2||!referenceDescriptors.length){scheduleDetection(500);return;}
   processing=true;
   try{
-    // บนอุปกรณ์ Android บางรุ่น face-api.js อ่านขนาดจาก HTMLVideoElement ไม่ได้
-    // จึงคัดลอกเฟรมจากวิดีโอไปยัง Canvas ที่กำหนด width/height ชัดเจนก่อนตรวจจับ
-    const frameWidth=Number(video.videoWidth||0);
-    const frameHeight=Number(video.videoHeight||0);
-    if(!frameWidth||!frameHeight){
-      scheduleDetection(500);
-      return;
-    }
+    const frameWidth=Number(video.videoWidth||0),frameHeight=Number(video.videoHeight||0);
+    if(!frameWidth||!frameHeight){scheduleDetection(500);return;}
     if(!detectionCanvas)detectionCanvas=document.createElement('canvas');
-    // ลดเฉพาะภาพที่ใช้คำนวณ เพื่อให้ SSD ทำงานได้แม้บนโน้ตบุ๊กทั่วไป
-    // จากนั้นขยายพิกัด detection กลับไปยังขนาดวิดีโอจริงก่อนวาดกรอบ
-    // ลดขนาดภาพโดยรักษาสัดส่วนเดิมทุกครั้ง (ห้ามบังคับขั้นต่ำ width/height แยกกัน เพราะจะทำให้ภาพบิดเบี้ยวและตรวจจับผิด)
     const inferenceScale=Math.min(1,800/Math.max(frameWidth,frameHeight));
     const inferenceWidth=Math.max(1,Math.round(frameWidth*inferenceScale));
     const inferenceHeight=Math.max(1,Math.round(frameHeight*inferenceScale));
@@ -552,62 +550,118 @@ async function detectionTick(){
     const frameContext=detectionCanvas.getContext('2d',{willReadFrequently:true});
     if(!frameContext)throw new Error('ไม่สามารถเตรียมภาพจากกล้องสำหรับตรวจจับได้');
     frameContext.drawImage(video,0,0,inferenceWidth,inferenceHeight);
-    let smallDetections;
+
+    let detections;
     try{
-      smallDetections=await detectFaces(detectionCanvas).withFaceLandmarks(true).withFaceDescriptors();
+      detections=await detectFaces(detectionCanvas).withFaceLandmarks(true).withFaceDescriptors();
     }catch(primaryError){
-      // หากตัวตรวจจับหลักเกิดข้อผิดพลาดระหว่างทำงาน ให้ลอง TinyFaceDetector ที่โหลดไว้แล้วอีกครั้ง
-      console.warn('Primary face detector failed; retrying with TinyFaceDetector',primaryError);
-      smallDetections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.12}))
+      console.warn('Face detector retry',primaryError);
+      detections=await faceApi.detectAllFaces(detectionCanvas,new faceApi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.12}))
         .withFaceLandmarks(true).withFaceDescriptors();
     }
-    // Avoid face-api resizeResults with chained descriptor results; use scaled coordinates and scale boxes when drawing.
-    const detections=smallDetections||[];
-    const now=Date.now();
-    if(!detections.length){resetCandidate();drawBoxes([]);setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');return;}
-    // วาดกรอบทันทีที่ตรวจพบใบหน้า ไม่ต้องรอให้จับคู่ชื่อสำเร็จก่อน
-    drawBoxes(detections.map(d=>({detection:d,label:'ตรวจพบใบหน้า',candidate:true})));
-    // โหมดเช็คชื่อกำหนดให้มีใบหน้าเพียงคนเดียวต่อครั้ง ป้องกันการจับสลับคน/สลับรหัสในเฟรมเดียวกัน
-    if(detections.length!==1){resetCandidate();drawBoxes(detections.map(d=>({detection:d,label:'กรุณาให้เข้ากล้องทีละคน'})));setStatus('พบมากกว่า 1 ใบหน้า · กรุณาให้เข้ากล้องทีละคนเพื่อป้องกันการเช็คชื่อผิด','warn');return;}
-    const detection=detections[0];const box=detection&&detection.detection&&detection.detection.box;const score=Number(detection&&detection.detection&&detection.detection.score||0);
-    if(!box||!Number.isFinite(box.x)||score<0.30||box.width<35||box.height<35){resetCandidate();drawBoxes([{detection,label:'ขยับเข้าใกล้กล้องและจัดแสงให้สว่าง'}]);setStatus('ภาพใบหน้ายังไม่ชัดหรืออยู่ไกลเกินไป · กรุณาขยับเข้าใกล้กล้อง','warn');return;}
-    const best=findBestStudentMatch(detection.descriptor);
-    if(!best){resetCandidate();drawBoxes([{detection,label:'ไม่มีรูปอ้างอิงสำหรับเปรียบเทียบ'}]);setStatus('ตรวจพบใบหน้า แต่ยังไม่มีรูปอ้างอิงที่ใช้เปรียบเทียบได้','warn');return;}
-    if(!best.accepted){
-      resetCandidate();
-      const nearest=rosterById.get(best.id);
-      const nearestName=nearest?nearest.FullName:'นักเรียนในทะเบียน';
-      const reason=best.distance>matchThreshold
-        ?'ระยะห่างจากรูปอ้างอิงยังมาก'
-        :'มีรูปนักเรียนมากกว่าหนึ่งคนที่ใกล้เคียงกัน';
-      const label='ใกล้เคียง: '+nearestName+' · '+best.distance.toFixed(3);
-      drawBoxes([{detection,label,candidate:true}]);
-      setStatus('ตรวจพบใบหน้า แต่ยังยืนยันชื่อไม่ได้ · '+reason+' (ระยะห่าง '+best.distance.toFixed(3)+', เกณฑ์ '+matchThreshold.toFixed(2)+') · กรุณาจัดใบหน้าให้ตรงกล้องและแสงสว่าง','warn');
+    detections=Array.isArray(detections)?detections:[];
+    if(!detections.length){
+      resetCandidate();drawBoxes([]);
+      setStatus('กล้อง LIVE พร้อมใช้งาน · ยังไม่พบใบหน้าในกรอบ','');
       return;
     }
 
-    const sameCandidate=candidateState.id===best.id&&(now-candidateState.last)<=MATCH_MAX_GAP_MS;
-    if(sameCandidate){candidateState.hits++;candidateState.last=now;candidateState.distances.push(best.distance);if(candidateState.distances.length>MATCH_REQUIRED_HITS)candidateState.distances.shift();}
-    else{candidateState={id:best.id,hits:1,last:now,distances:[best.distance]};}
-    const meanDistance=candidateState.distances.reduce((sum,value)=>sum+value,0)/candidateState.distances.length;
-    const student=rosterById.get(best.id);
-    if(candidateState.hits>=MATCH_REQUIRED_HITS&&candidateState.distances.length>=MATCH_REQUIRED_HITS&&meanDistance<=matchThreshold-0.01){
-      addRecognized(best.id,meanDistance,best.margin,candidateState.hits);
-      drawBoxes([{detection,student:student,candidate:false}]);resetCandidate();
-    }else{
-      drawBoxes([{detection,label:'กำลังตรวจสอบความตรงกัน '+candidateState.hits+'/'+MATCH_REQUIRED_HITS+' เฟรม',candidate:true}]);
-      setStatus('พบใบหน้าที่อาจตรงกับทะเบียน · กำลังยืนยันซ้ำ '+candidateState.hits+'/'+MATCH_REQUIRED_HITS+' เฟรม · ยังไม่บันทึกชื่อ','');
-    }
-  }catch(error){resetCandidate();console.error('Face detection loop',error);setStatus('ตรวจจับภาพไม่สำเร็จ: '+String(error&&error.message||error),'warn');}
-  finally{processing=false;if(scanning)scheduleDetection(350);}
-}
+    const now=Date.now(),overlays=[],proposals=[];
+    // ตรวจสอบแต่ละใบหน้าแยกกัน ไม่หยุดทั้งเฟรมเมื่อพบมากกว่าหนึ่งคน
+    detections.forEach((detection,index)=>{
+      const fd=detection&&detection.detection;
+      const box=fd&&(fd.box||fd._box);
+      const score=Number(fd&&fd.score||0);
+      if(!box||!Number.isFinite(Number(box.x))||score<0.30||Number(box.width)<35||Number(box.height)<35){
+        overlays.push({detection,label:'ใบหน้าไม่ชัด · ขยับเข้าใกล้กล้อง',candidate:true});
+        return;
+      }
+      const best=findBestStudentMatch(detection.descriptor);
+      if(!best){
+        overlays.push({detection,label:'ไม่มีรูปอ้างอิงสำหรับเปรียบเทียบ',candidate:true});
+        return;
+      }
+      if(!best.accepted){
+        const nearest=rosterById.get(best.id);
+        overlays.push({detection,label:'ยังยืนยันไม่ได้'+(nearest?' · '+nearest.FullName:''),candidate:true});
+        return;
+      }
+      proposals.push({detection,best,index});
+    });
 
+    // ป้องกันใบหน้าสองใบในเฟรมเดียวกันไปจับคู่เป็นรหัสนักเรียนคนเดียวกัน
+    const byStudent=new Map();
+    proposals.forEach(proposal=>{
+      const id=proposal.best.id,existing=byStudent.get(id);
+      if(!existing||proposal.best.distance<existing.best.distance){
+        if(existing)overlays.push({detection:existing.detection,label:'ใบหน้าคล้ายกับนักเรียนอีกคน · กำลังแยกผล',candidate:true});
+        byStudent.set(id,proposal);
+      }else{
+        overlays.push({detection:proposal.detection,label:'ใบหน้าคล้ายกับนักเรียนอีกคน · กำลังแยกผล',candidate:true});
+      }
+    });
+
+    const seenStudentIds=new Set();
+    let newlyMatched=0,stillChecking=0;
+    byStudent.forEach((proposal,id)=>{
+      seenStudentIds.add(id);
+      const best=proposal.best,detection=proposal.detection;
+      const student=rosterById.get(id);
+      if(matched.has(id)){
+        overlays.push({detection,student:student,candidate:false});
+        return;
+      }
+      let state=candidateStates.get(id);
+      if(state&&(now-state.last)<=MATCH_MAX_GAP_MS){
+        state.hits++;state.last=now;state.distances.push(best.distance);
+        if(state.distances.length>MATCH_REQUIRED_HITS)state.distances.shift();
+      }else{
+        state={id:id,hits:1,last:now,distances:[best.distance]};
+      }
+      candidateStates.set(id,state);
+      const mean=state.distances.reduce((sum,value)=>sum+value,0)/state.distances.length;
+      if(state.hits>=MATCH_REQUIRED_HITS&&state.distances.length>=MATCH_REQUIRED_HITS&&mean<=matchThreshold-0.01){
+        addRecognized(id,mean,best.margin,state.hits);
+        overlays.push({detection,student:student,candidate:false});
+        candidateStates.delete(id);
+        newlyMatched++;
+      }else{
+        overlays.push({detection,label:(student&&student.FullName?student.FullName+' · ':'')+'กำลังยืนยัน '+state.hits+'/'+MATCH_REQUIRED_HITS,candidate:true});
+        stillChecking++;
+      }
+    });
+
+    // ถ้านักเรียนหายจากเฟรม ให้เริ่มนับความต่อเนื่องใหม่ ป้องกันการสะสมเฟรมข้ามคน
+    Array.from(candidateStates.keys()).forEach(id=>{
+      if(!seenStudentIds.has(id))candidateStates.delete(id);
+    });
+
+    drawBoxes(overlays);
+    if(newlyMatched){
+      setStatus('ยืนยันใบหน้าและเช็คชื่อสำเร็จ '+newlyMatched+' คน'+(detections.length>1?' จาก '+detections.length+' ใบหน้าที่ตรวจพบ':''),'success');
+    }else if(detections.length>1){
+      setStatus('พบ '+detections.length+' ใบหน้า · กำลังตรวจสอบแต่ละคนพร้อมกัน'+(stillChecking?' · กำลังยืนยัน '+stillChecking+' คน':'')+' · ยังไม่บันทึกจนกว่าจะยืนยันครบ '+MATCH_REQUIRED_HITS+' เฟรม','');
+    }else if(stillChecking){
+      setStatus('พบใบหน้า · กำลังยืนยันตัวตน '+stillChecking+' คนต่อเนื่อง '+MATCH_REQUIRED_HITS+' เฟรม','');
+    }else{
+      setStatus('ตรวจพบใบหน้า แต่ยังไม่มีรายชื่อที่ตรงกับทะเบียน','warn');
+    }
+  }catch(error){
+    resetCandidate();
+    console.error('Face detection loop',error);
+    setStatus('ตรวจจับภาพไม่สำเร็จ: '+String(error&&error.message||error),'warn');
+  }finally{
+    processing=false;
+    if(scanning)scheduleDetection(350);
+  }
+}
 function scheduleDetection(delay){if(loopTimer)clearTimeout(loopTimer);if(scanning)loopTimer=setTimeout(detectionTick,delay||850);}
 
 async function initialize(data){
   if(initReceived)return;initReceived=true;sessionToken=String(data.token||'');
   if(!sessionToken)throw new Error('ไม่พบรหัสเชื่อมต่อจากระบบหลัก');
   voiceEnabled=data.voiceEnabled!==false;
+  speechUnlocked=false;speechQueue=[];speechBusy=false;activeSpeechUtterance=null;lastMatchedStudent=null;
   updateVoiceControls();
   if('speechSynthesis' in window){try{window.speechSynthesis.getVoices();}catch(ignored){}}
   matched=new Set();rosterById=new Map();referenceDescriptors=[];resetCandidate();$('matchedCount').textContent='0';$('recognizedList').innerHTML='';renderReferenceIssues([]);
@@ -628,8 +682,15 @@ async function initialize(data){
 
 async function requestCameraPermission(){
   if(!scannerPrepared||cameraRequestInProgress)return;
-  // เรียก speech API ระหว่างการคลิกของครู เพื่อเตรียมระบบเสียงของหน้าต่างกล้องก่อนเริ่มสแกน
-  try{if(window.speechSynthesis){window.speechSynthesis.getVoices();window.speechSynthesis.resume();}}catch(ignored){}
+  // การคลิกของครูเป็น user gesture สำหรับปลดล็อกเสียงอัตโนมัติหลังจับคู่ใบหน้า
+  try{
+    if(window.speechSynthesis){
+      speechUnlocked=true;
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.resume();
+      if(voiceEnabled)speakTextFromUserAction('เปิดระบบเสียงเรียกชื่อนักเรียนแล้ว');
+    }
+  }catch(ignored){}
   const button=$('grantCameraBtn');cameraRequestInProgress=true;button.disabled=true;button.textContent='กำลังรอการอนุญาตจากเบราว์เซอร์...';
   $('livePill').textContent='กำลังขออนุญาตกล้อง';
   setStatus('กรุณากด “อนุญาต (Allow)” ในหน้าต่างแจ้งเตือนของ Chrome หรือ Edge · ภาพกล้องจะเริ่มหลังจากอนุญาตแล้วเท่านั้น','warn');
@@ -677,16 +738,22 @@ $('voiceToggleBtn').addEventListener('click',()=>{
   voiceEnabled=!voiceEnabled;
   updateVoiceControls();
   if(voiceEnabled){
+    speechUnlocked=true;
     speakTextFromUserAction('เปิดใช้งานเสียงอ่านชื่อนักเรียนแล้ว');
   }else{
-    speechQueue=[];speechBusy=false;
+    speechQueue=[];speechBusy=false;activeSpeechUtterance=null;
     try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(ignored){}
     setStatus('ปิดเสียงอ่านชื่อแล้ว','warn');
   }
 });
 $('voiceTestBtn').addEventListener('click',()=>{
-  voiceEnabled=true;updateVoiceControls();
+  voiceEnabled=true;speechUnlocked=true;updateVoiceControls();
   speakTextFromUserAction('ทดสอบระบบเสียงอ่านชื่อนักเรียน');
+});
+$('voiceReadLastBtn').addEventListener('click',()=>{
+  if(!lastMatchedStudent){setStatus('ยังไม่มีนักเรียนที่ยืนยันใบหน้า','warn');return;}
+  voiceEnabled=true;speechUnlocked=true;updateVoiceControls();
+  speakTextFromUserAction(makeStudentAnnouncement(lastMatchedStudent));
 });
 $('voiceReadLastBtn').addEventListener('click',()=>{
   if(!lastMatchedStudent){setStatus('ยังไม่มีนักเรียนที่ยืนยันใบหน้า','warn');return;}
