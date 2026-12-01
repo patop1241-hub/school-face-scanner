@@ -444,89 +444,62 @@ function speakTextFromUserAction(text){
 function makeStudentAnnouncement(student){
   const fullName=String(student&&student.FullName||'').trim();
   if(!fullName)return '';
-  const hasTitle=/^(เด็กหญิง|เด็กชาย|ด\.ญ\.?|ด\.ช\.?|นางสาว|นาง|นาย)/.test(fullName);
+  const hasTitle=/^(เด็กหญิง|เด็กชาย|ด\\.ญ\\.?|ด\\.ช\\.?|นางสาว|นาง|นาย)/.test(fullName);
   return (hasTitle?fullName:'นักเรียน '+fullName)+' มาเรียน';
 }
+const FREE_AI_TTS_URL='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=th&q=';
+let aiSpeechAudio=null,aiSpeechTimer=null;
+function getAiSpeechAudio(){
+  if(!aiSpeechAudio){aiSpeechAudio=new Audio();aiSpeechAudio.preload='auto';aiSpeechAudio.volume=1;}
+  return aiSpeechAudio;
+}
+function playFreeAiThaiTts(text){
+  return new Promise((resolve,reject)=>{
+    const audio=getAiSpeechAudio();let settled=false;let timer=null;
+    const cleanup=()=>{clearTimeout(timer);audio.removeEventListener('ended',onEnded);audio.removeEventListener('error',onError);audio.removeEventListener('playing',onPlaying);};
+    const finish=error=>{if(settled)return;settled=true;cleanup();if(error)reject(error);else resolve(true);};
+    const onPlaying=()=>setStatus('กำลังอ่านชื่อด้วยเสียง AI ภาษาไทยในหน้ากล้อง','success');
+    const onEnded=()=>finish(null);
+    const onError=()=>finish(new Error('Google Translate ไม่สามารถส่งเสียงได้'));
+    audio.addEventListener('ended',onEnded);audio.addEventListener('error',onError);audio.addEventListener('playing',onPlaying);
+    try{audio.pause();audio.currentTime=0;}catch(ignored){}
+    audio.src=FREE_AI_TTS_URL+encodeURIComponent(String(text||'').slice(0,180));
+    audio.load();timer=setTimeout(()=>finish(new Error('เสียง AI ใช้เวลานานเกินไป')),15000);
+    try{const result=audio.play();if(result&&typeof result.catch==='function')result.catch(error=>finish(error||new Error('เบราว์เซอร์ไม่อนุญาตให้เล่นเสียง')));}catch(error){finish(error);}
+  });
+}
 function speakTextFromUserAction(text){
-  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
-    setStatus('เบราว์เซอร์นี้ไม่รองรับเสียงอ่านชื่อ · กรุณาใช้ Chrome หรือ Edge รุ่นปัจจุบัน','error');
-    return false;
-  }
-  try{
-    speechUnlocked=true;
-    const synth=window.speechSynthesis;
-    const utterance=new SpeechSynthesisUtterance(String(text||'ทดสอบระบบเสียงอ่านชื่อนักเรียน'));
-    activeSpeechUtterance=utterance;
-    const voices=synth.getVoices()||[];
-    const thaiVoice=voices.find(voice=>/^th([-_]|$)/i.test(String(voice.lang||'')));
-    utterance.lang='th-TH';utterance.rate=0.90;utterance.pitch=1;utterance.volume=1;
-    if(thaiVoice)utterance.voice=thaiVoice;
-    utterance.onstart=()=>setStatus('กำลังเล่นเสียง · '+(thaiVoice?thaiVoice.name:'เสียงภาษาไทยตามค่าของ Chrome'),'success');
-    utterance.onend=()=>{if(activeSpeechUtterance===utterance)activeSpeechUtterance=null;setStatus('เล่นเสียงทดสอบเสร็จแล้ว','success');drainSpeechQueue();};
-    utterance.onerror=event=>{if(activeSpeechUtterance===utterance)activeSpeechUtterance=null;setStatus('เล่นเสียงไม่ได้ ('+String(event&&event.error||'ไม่ทราบสาเหตุ')+') · ตรวจสอบเสียงพูดภาษาไทยใน Windows/Chrome','error');drainSpeechQueue();};
-    synth.cancel();synth.resume();synth.speak(utterance);
-    return true;
-  }catch(error){
-    console.error('Speech test failed',error);
-    setStatus('เปิดเสียงไม่สำเร็จ: '+String(error&&error.message||error),'error');
-    return false;
-  }
+  speechUnlocked=true;speechQueue=[];speechBusy=true;
+  setStatus('กำลังทดสอบเสียง AI ภาษาไทย...','');
+  playFreeAiThaiTts(String(text||'ทดสอบระบบเสียงอ่านชื่อนักเรียน')).then(()=>{
+    speechBusy=false;setStatus('เสียง AI ภาษาไทยพร้อมอ่านชื่อในหน้ากล้องแล้ว','success');drainSpeechQueue();
+  }).catch(error=>{
+    speechBusy=false;setStatus('เปิดเสียง AI ไม่สำเร็จ: '+String(error&&error.message||error),'error');
+    if('speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined'){
+      try{const u=new SpeechSynthesisUtterance(String(text||''));u.lang='th-TH';u.rate=0.88;u.volume=1;u.onend=()=>drainSpeechQueue();u.onerror=()=>setStatus('เสียง AI และเสียงสำรองของอุปกรณ์ใช้งานไม่ได้','error');window.speechSynthesis.cancel();window.speechSynthesis.resume();window.speechSynthesis.speak(u);}catch(ignored){}
+    }
+  });
+  return true;
 }
 function speakStudentName(student){
-  if(!voiceEnabled){
-    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยันใบหน้าแล้ว แต่ปิดเสียงอ่านชื่ออยู่ · กด “เปิดเสียงอ่านชื่อ” ในหน้าต่างกล้อง','level':'warn'});
-    return;
-  }
-  const phrase=makeStudentAnnouncement(student);
-  if(!phrase)return;
+  if(!voiceEnabled)return;
+  const phrase=makeStudentAnnouncement(student);if(!phrase)return;
   speechQueue.push({phrase:phrase,student:student});
-  if(!speechUnlocked){
-    sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยัน '+String(student.FullName||'นักเรียน')+' แล้ว · ส่งคำสั่งอ่านชื่อไปยังระบบหลัก','level':'warn'});
-    sendParent('SCHOOL_FACE_SPEECH_FALLBACK',{StudentID:String(student.StudentID||''),FullName:String(student.FullName||'')});
-    return;
-  }
+  if(!speechUnlocked){setStatus('ตรวจพบ '+String(student.FullName||'นักเรียน')+' แล้ว · กรุณากด “ทดสอบเสียง” หรือ “เปิดเสียงอ่านชื่อ” ในหน้ากล้องหนึ่งครั้ง','warn');return;}
   drainSpeechQueue();
 }
 function drainSpeechQueue(){
   if(speechBusy||!speechUnlocked||!voiceEnabled||!speechQueue.length)return;
-  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
-  const item=speechQueue.shift();
-  const synth=window.speechSynthesis;
-  let finished=false,started=false;
-  speechBusy=true;
-  const finish=(error)=>{
-    if(finished)return;
-    finished=true;
-    if(activeSpeechUtterance===utterance)activeSpeechUtterance=null;
-    speechBusy=false;
-    if(error){
-      const detail=String(error&&error.error||error.message||error||'ไม่ทราบสาเหตุ');
-      sendParent('SCHOOL_FACE_STATUS',{message:'ยืนยัน '+String(item.student.FullName||'นักเรียน')+' แล้ว แต่เสียงอ่านไม่สำเร็จ ('+detail+') · กำลังส่งไปลองอ่านจากระบบหลัก','level':'warn'});
-      sendParent('SCHOOL_FACE_SPEECH_FALLBACK',{StudentID:String(item.student.StudentID||''),FullName:String(item.student.FullName||'')});
-    }else{
-      sendParent('SCHOOL_FACE_STATUS',{message:'อ่านชื่อ '+String(item.student.FullName||'นักเรียน')+' มาเรียนแล้ว','level':'success'});
-    }
-    if(speechQueue.length)setTimeout(drainSpeechQueue,220);
-  };
-  let utterance;
-  try{
-    utterance=new SpeechSynthesisUtterance(item.phrase);
-    activeSpeechUtterance=utterance;
-    const voices=synth.getVoices()||[];
-    const thaiVoice=voices.find(voice=>/^th([-_]|$)/i.test(String(voice.lang||'')));
-    utterance.lang='th-TH';utterance.rate=0.88;utterance.pitch=1;utterance.volume=1;
-    if(thaiVoice)utterance.voice=thaiVoice;
-    utterance.onstart=()=>{started=true;sendParent('SCHOOL_FACE_STATUS',{message:'กำลังอ่านชื่อ '+String(item.student.FullName||'นักเรียน')+' มาเรียน','level':'success'});};
-    utterance.onend=()=>finish(null);
-    utterance.onerror=event=>finish(event||new Error('speech-error'));
-    synth.resume();
-    synth.speak(utterance);
-    // Chrome บางเครื่องไม่ยิง onstart เมื่อ speech ถูกบล็อก จึง fallback หลังรอช่วงสั้น ๆ
-    setTimeout(()=>{if(!started&&!finished)finish(new Error('เสียงไม่เริ่มเล่นภายในเวลาที่กำหนด'));},4500);
-  }catch(error){
-    console.error('Speech synthesis failed',error);
-    finish(error);
-  }
+  const item=speechQueue.shift();speechBusy=true;
+  setStatus('กำลังเตรียมเสียง AI อ่านชื่อ '+String(item.student.FullName||'นักเรียน'),'');
+  playFreeAiThaiTts(item.phrase).then(()=>{
+    speechBusy=false;setStatus('AI อ่านชื่อ '+String(item.student.FullName||'นักเรียน')+' มาเรียนแล้ว','success');
+    sendParent('SCHOOL_FACE_STATUS',{message:'หน้ากล้อง AI อ่านชื่อ '+String(item.student.FullName||'นักเรียน')+' สำเร็จ','level':'success'});
+    if(speechQueue.length)setTimeout(drainSpeechQueue,350);
+  }).catch(error=>{
+    speechBusy=false;setStatus('ตรวจพบ '+String(item.student.FullName||'นักเรียน')+' และเช็คชื่อแล้ว แต่เสียง AI ไม่สำเร็จ: '+String(error&&error.message||error),'error');
+    if(speechQueue.length)setTimeout(drainSpeechQueue,350);
+  });
 }
 function showLastMatchedStudent(student){
   const box=$('lastMatchCard');if(!box)return;
@@ -550,7 +523,7 @@ function addRecognized(studentId,distance,margin,hits){
   const readLastButton=$('voiceReadLastBtn');if(readLastButton)readLastButton.disabled=false;
   $('matchedCount').textContent=String(matched.size);
   // ส่งผลยืนยันไปยังหน้าระบบหลัก ซึ่งเป็นผู้เล่นเสียงเพียงจุดเดียวเพื่อไม่ให้เสียงจาก popup ชนกัน
-  sendParent('SCHOOL_FACE_MATCH',{matches:[{StudentID:studentId,FullName:student.FullName,Distance:Number(distance),Margin:Number(margin),ConsecutiveHits:Number(hits)}]});
+  if(voiceEnabled)speakStudentName(student);\n  sendParent('SCHOOL_FACE_MATCH',{matches:[{StudentID:studentId,FullName:student.FullName,Distance:Number(distance),Margin:Number(margin),ConsecutiveHits:Number(hits)}]});
   setStatus('ยืนยันใบหน้าตรงกับทะเบียน: '+student.FullName,'success');
 }
 async function detectionTick(){
