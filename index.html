@@ -150,14 +150,40 @@ function renderReferenceIssues(items){
   box.appendChild(tip);
 }
 
+async function prepareReferenceImage(img){
+  const width=Number(img&&img.naturalWidth||img&&img.width||0);
+  const height=Number(img&&img.naturalHeight||img&&img.height||0);
+  if(!width||!height)throw new Error('รูปอ้างอิงมีขนาดไม่ถูกต้อง');
+  // ลดภาพขนาดใหญ่ก่อนส่งเข้า face-api ช่วยลดเวลาคำนวณและหน่วยความจำ
+  // ยังคงรายละเอียดระดับ 800px ซึ่งเพียงพอสำหรับ TinyFaceDetector + face descriptor
+  const maxSide=800;
+  const scale=Math.min(1,maxSide/Math.max(width,height));
+  if(scale>=1)return img;
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(width*scale));
+  canvas.height=Math.max(1,Math.round(height*scale));
+  const ctx=canvas.getContext('2d',{alpha:false});
+  if(!ctx)throw new Error('ไม่สามารถเตรียมภาพสำหรับวิเคราะห์ได้');
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  return canvas;
+}
+
 async function buildMatcher(data){
-  faceApi=await loadFaceApi();setStatus('กำลังโหลดโมเดลตรวจจับใบหน้า...','');await loadModels(faceApi);
+  faceApi=await loadFaceApi();
+  setStatus('กำลังโหลดโมเดลตรวจจับใบหน้า...','');
+  await loadModels(faceApi);
+
   const students=Array.isArray(data.students)?data.students:[];
-  const references=[];const issues=Array.isArray(data.skippedPhotos)?data.skippedPhotos.slice():[];
-  const seenIds=new Set();const referenceNames=new Map();
+  const references=[];
+  const issues=Array.isArray(data.skippedPhotos)?data.skippedPhotos.slice():[];
+  const seenIds=new Set();
+  const referenceNames=new Map();
   const totalForDisplay=Number(data.totalStudents||students.length);
   const requested=Number(data.threshold);
   matchThreshold=Number.isFinite(requested)&&requested>0?Math.min(MATCH_MAX_DISTANCE,requested):MATCH_MAX_DISTANCE;
+
   const addIssue=(item,reason)=>{
     issues.push({
       StudentID:String(item&&item.StudentID||''),
@@ -166,49 +192,74 @@ async function buildMatcher(data){
       Reason:String(reason||'รูปไม่สามารถใช้ตรวจใบหน้าได้')
     });
   };
-  // วิเคราะห์รูปเป็นชุดย่อย 3 รูปพร้อมกันเพื่อลดเวลารอ โดยจำกัด concurrency กันเครื่องค้าง
-  for(let start=0;start<students.length;start+=3){
-    const batch=students.slice(start,start+3);
-    setStatus('กำลังวิเคราะห์รูปอ้างอิง '+Math.min(start+batch.length,students.length)+' / '+students.length+' คน...','');
-    await Promise.all(batch.map(async(item,index)=>{
-      item=item||{};
+
+  // ใช้ worker pool ตามกำลังเครื่อง แทนการรอเป็นชุดละ 3 รูป
+  // จำนวนสูงสุด 6 รูปพร้อมกันบนเครื่องที่มี CPU หลายคอร์ และลดเหลือ 2-4 บนเครื่องที่ทรัพยากรน้อย
+  const cores=Number(navigator.hardwareConcurrency||4);
+  const concurrency=Math.min(6,cores>=8?6:(cores>=4?4:2));
+  let nextIndex=0;
+  let completed=0;
+
+  async function processNext(){
+    while(true){
+      const index=nextIndex++;
+      if(index>=students.length)return;
+      const item=students[index]||{};
       const id=String(item.StudentID||'').trim();
-      if(!id){addIssue(item,'ไม่พบรหัสนักเรียนในข้อมูลรูปอ้างอิง');return;}
-      if(seenIds.has(id)){addIssue(item,'พบรหัสนักเรียนซ้ำในข้อมูลที่ส่งมา');return;}
-      seenIds.add(id);
+      let img=null;
+      let analysisInput=null;
+
       try{
-        const img=await imageFromData(item);
-        const found=await detectFaces(img).withFaceLandmarks(true).withFaceDescriptors();
-        if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรใช้ภาพใบหน้าที่สว่างและชัดเจน');return;}
-        // ถ้ารูปอ้างอิงมีหลายคน ให้เลือกใบหน้าที่ใหญ่ที่สุดเป็นตัวแทนของนักเรียนคนนี้
-        // ใช้ความใกล้ศูนย์กลางภาพเป็นตัวตัดสินกรณีขนาดใบหน้าใกล้เคียงกัน
-        const imageCenterX=img.naturalWidth/2,imageCenterY=img.naturalHeight/2;
+        if(!id){addIssue(item,'ไม่พบรหัสนักเรียนในข้อมูลรูปอ้างอิง');continue;}
+        if(seenIds.has(id)){addIssue(item,'พบรหัสนักเรียนซ้ำในข้อมูลที่ส่งมา');continue;}
+        seenIds.add(id);
+
+        img=await imageFromData(item);
+        analysisInput=await prepareReferenceImage(img);
+        const found=await detectFaces(analysisInput).withFaceLandmarks(true).withFaceDescriptors();
+        if(!found.length){addIssue(item,'ไม่พบใบหน้าในรูป · ควรใช้ภาพใบหน้าที่สว่างและชัดเจน');continue;}
+
+        const imageWidth=Number(analysisInput.width||analysisInput.naturalWidth||img.naturalWidth);
+        const imageHeight=Number(analysisInput.height||analysisInput.naturalHeight||img.naturalHeight);
+        const imageCenterX=imageWidth/2;
+        const imageCenterY=imageHeight/2;
         const rankedFaces=found.map(face=>{
           const box=face&&face.detection&&face.detection.box;
           if(!box||!face.descriptor)return null;
           const width=Number(box.width||0),height=Number(box.height||0);
           const area=width*height;
-          const centerX=Number(box.x||0)+width/2,centerY=Number(box.y||0)+height/2;
-          const dx=(centerX-imageCenterX)/Math.max(1,img.naturalWidth);
-          const dy=(centerY-imageCenterY)/Math.max(1,img.naturalHeight);
+          const centerX=Number(box.x||0)+width/2;
+          const centerY=Number(box.y||0)+height/2;
+          const dx=(centerX-imageCenterX)/Math.max(1,imageWidth);
+          const dy=(centerY-imageCenterY)/Math.max(1,imageHeight);
           const centerPenalty=Math.sqrt(dx*dx+dy*dy);
-          return {face:face,area:area,centerPenalty:centerPenalty,score:area/(1+centerPenalty*2)};
+          return {face:face,score:area/(1+centerPenalty*2)};
         }).filter(Boolean).sort((a,b)=>b.score-a.score);
-        if(!rankedFaces.length){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');return;}
+
+        if(!rankedFaces.length){addIssue(item,'ระบบสร้างข้อมูลใบหน้าจากรูปนี้ไม่ได้');continue;}
         const selectedFace=rankedFaces[0].face;
         if(found.length>1){
           addIssue(item,'รูปมีใบหน้า '+found.length+' คน · ระบบเลือกใบหน้าที่ใหญ่ที่สุดและอยู่ใกล้กลางภาพเป็นรูปอ้างอิง กรุณาตรวจสอบว่าเป็นนักเรียนคนนี้');
         }
-        if(Number(selectedFace.detection.score||0)<0.25){addIssue(item,'ใบหน้าที่เลือกในรูปไม่ชัดหรือถูกบัง · กรุณาเปลี่ยนภาพให้ชัดเจน');return;}
-        if(Number(selectedFace.detection.box.width||0)<20||Number(selectedFace.detection.box.height||0)<20){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');return;}
+        if(Number(selectedFace.detection.score||0)<0.25){addIssue(item,'ใบหน้าที่เลือกในรูปไม่ชัดหรือถูกบัง · กรุณาเปลี่ยนภาพให้ชัดเจน');continue;}
+        if(Number(selectedFace.detection.box.width||0)<20||Number(selectedFace.detection.box.height||0)<20){addIssue(item,'ใบหน้าในรูปมีขนาดเล็กเกินไป');continue;}
+
         references.push({id:id,descriptor:selectedFace.descriptor});
         referenceNames.set(id,{FullName:String(item.FullName||id),Number:String(item.Number||'')});
         rosterById.set(id,{StudentID:id,FullName:String(item.FullName||id),Number:String(item.Number||'')});
       }catch(error){
         addIssue(item,'อ่านหรือวิเคราะห์รูปไม่สำเร็จ: '+String(error&&error.message||error||'ไม่ทราบสาเหตุ').slice(0,150));
+      }finally{
+        // คืนหน่วยความจำของรูปและ canvas หลังสร้าง descriptor แล้ว
+        if(analysisInput&&analysisInput!==img){try{analysisInput.width=0;analysisInput.height=0;}catch(ignored){}}
+        if(img){try{img.src='';}catch(ignored){}}
+        completed++;
+        setStatus('กำลังวิเคราะห์รูปอ้างอิง '+completed+' / '+students.length+' คน · เตรียมได้ '+references.length+' คน...','');
       }
-    }));
+    }
   }
+
+  await Promise.all(Array.from({length:Math.min(concurrency,students.length)},()=>processNext()));
 
   const duplicateWarnings=new Set();
   for(let i=0;i<references.length;i++){
@@ -230,7 +281,8 @@ async function buildMatcher(data){
       }
     }
   }
-  // อย่าลบแม่แบบของนักเรียนโดยอัตโนมัติเมื่อพบรูปคล้ายกัน ให้ตัวแยกความต่างตอนสแกนจริงเป็นผู้ตัดสิน
+
+  // เก็บ descriptor ไว้เฉพาะหน่วยความจำของหน้ากล้องใน session นี้ ไม่บันทึกถาวร
   referenceDescriptors=references;
   $('referenceCount').textContent=referenceDescriptors.length+' / '+totalForDisplay;
   $('classLabel').textContent=String(data.classLabel||'');
@@ -246,7 +298,6 @@ async function buildMatcher(data){
     throw new Error('ไม่มีรูปอ้างอิงที่ตรวจจับใบหน้าได้ กรุณาตรวจสอบรายชื่อและรูปที่แสดงในรายการแจ้งเตือน');
   }
 }
-
 function updateCameraSwitchLabel(){
   const button=$('switchCameraBtn');if(!button)return;
   button.textContent=cameraFacingMode==='environment'?'สลับเป็นกล้องหน้า':'สลับเป็นกล้องหลัง';
