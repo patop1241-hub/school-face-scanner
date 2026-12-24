@@ -82,11 +82,11 @@ const MODEL_URLS=[
 ];
 const $=id=>document.getElementById(id);
 const MATCH_MAX_DISTANCE=0.60;
-const MATCH_MIN_MARGIN=0.02;
-const MATCH_REQUIRED_HITS=5;
+const MATCH_MIN_MARGIN=0.05;
+const MATCH_REQUIRED_HITS=7;
 // เว้นช่วงตามเวลา inference จริง: เครื่องช้าจะไม่รีเซ็ตจำนวนเฟรมซ้ำตลอด
-const MATCH_MAX_GAP_MS=6000;
-let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let speechUnlocked=false;let speechQueue=[];let speechBusy=false;let activeSpeechUtterance=null;let lastMatchedStudent=null;let faceApi=null;let faceDetectorType='ssd';let referenceDescriptors=[];let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateStates=new Map();let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
+const MATCH_MAX_GAP_MS=5000;
+let sessionToken='';let parentOrigin='';let initReceived=false;let scannerPrepared=false;let cameraRequestInProgress=false;let voiceEnabled=true;let speechUnlocked=false;let speechQueue=[];let speechBusy=false;let activeSpeechUtterance=null;let lastMatchedStudent=null;let faceApi=null;let faceDetectorType='ssd';let referenceDescriptors=[];let ambiguousReferenceIds=new Set();let matchThreshold=MATCH_MAX_DISTANCE;let stream=null;let scanning=false;let processing=false;let loopTimer=null;let matched=new Set();let rosterById=new Map();let candidateStates=new Map();let currentDeviceId='';let cameraFacingMode='user';let detectionCanvas=null;
 
 function setStatus(message,level){const text=String(message||'');const el=$('status');el.textContent=text;el.className='status'+(level?' '+level:'');sendParent('SCHOOL_FACE_STATUS',{message:text,level:level||'info'});}
 function hostWindow(){if(window.opener&&!window.opener.closed)return window.opener;if(window.parent&&window.parent!==window)return window.parent;return null;}
@@ -180,6 +180,7 @@ async function buildMatcher(data){
   const issues=Array.isArray(data.skippedPhotos)?data.skippedPhotos.slice():[];
   const seenIds=new Set();
   const referenceNames=new Map();
+  ambiguousReferenceIds=new Set();
   const totalForDisplay=Number(data.totalStudents||students.length);
   const requested=Number(data.threshold);
   matchThreshold=Number.isFinite(requested)&&requested>0?Math.min(MATCH_MAX_DISTANCE,requested):MATCH_MAX_DISTANCE;
@@ -262,25 +263,29 @@ async function buildMatcher(data){
   await Promise.all(Array.from({length:Math.min(concurrency,students.length)},()=>processNext()));
 
   const duplicateWarnings=new Set();
+  const ambiguousIds=new Set();
   for(let i=0;i<references.length;i++){
     for(let j=i+1;j<references.length;j++){
       if(faceApi.euclideanDistance(references[i].descriptor,references[j].descriptor)<=0.20){
         const a=references[i].id,b=references[j].id;
+        ambiguousIds.add(a);
+        ambiguousIds.add(b);
         if(!duplicateWarnings.has(a)){
           const current=referenceNames.get(a)||{},other=referenceNames.get(b)||{};
           addIssue({StudentID:a,FullName:current.FullName||a,Number:current.Number||''},
-            'รูปอ้างอิงคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มาก · ระบบยังเก็บรูปนี้ไว้ แต่จะไม่ยืนยันหากใบหน้าที่สแกนแยกความแตกต่างไม่ได้');
+            'รูปอ้างอิงคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มาก · ระบบงดจับคู่รูปนี้ชั่วคราวเพื่อป้องกันการเช็คชื่อผิดคน กรุณาตรวจสอบหรือเปลี่ยนรูป');
           duplicateWarnings.add(a);
         }
         if(!duplicateWarnings.has(b)){
           const current=referenceNames.get(b)||{},other=referenceNames.get(a)||{};
           addIssue({StudentID:b,FullName:current.FullName||b,Number:current.Number||''},
-            'รูปอ้างอิงคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มาก · ระบบยังเก็บรูปนี้ไว้ แต่จะไม่ยืนยันหากใบหน้าที่สแกนแยกความแตกต่างไม่ได้');
+            'รูปอ้างอิงคล้ายกับ '+String(other.FullName||'นักเรียนอีกคน')+' มาก · ระบบงดจับคู่รูปนี้ชั่วคราวเพื่อป้องกันการเช็คชื่อผิดคน กรุณาตรวจสอบหรือเปลี่ยนรูป');
           duplicateWarnings.add(b);
         }
       }
     }
   }
+  ambiguousReferenceIds=ambiguousIds;
 
   // เก็บ descriptor ไว้เฉพาะหน่วยความจำของหน้ากล้องใน session นี้ ไม่บันทึกถาวร
   referenceDescriptors=references;
@@ -291,7 +296,7 @@ async function buildMatcher(data){
 
   const summary='เตรียมรูปอ้างอิง '+referenceDescriptors.length+' / '+totalForDisplay+' คนแล้ว'+
     (issues.length?' · พบรูปที่ต้องตรวจสอบ '+issues.length+' คน':' · รูปอ้างอิงครบ')+
-    ' · ยืนยันใบหน้าต่อเนื่อง 5 เฟรม';
+    ' · ยืนยันใบหน้าต่อเนื่อง '+MATCH_REQUIRED_HITS+' เฟรม';
   setStatus(summary,issues.length?'warn':'success');
   sendParent('SCHOOL_FACE_STATUS',{message:summary,level:issues.length?'warn':'success'});
   if(!referenceDescriptors.length){
@@ -454,11 +459,28 @@ function drawBoxes(detections){
 }
 function resetCandidate(){candidateStates.clear();}
 function findBestStudentMatch(descriptor){
-  const ranked=referenceDescriptors.map(ref=>({id:ref.id,distance:faceApi.euclideanDistance(descriptor,ref.descriptor)})).sort((a,b)=>a.distance-b.distance);
-  if(!ranked.length)return null;
-  const best=ranked[0];const second=ranked.length>1?ranked[1]:null;
+  let best=null,second=null;
+  for(const ref of referenceDescriptors){
+    // รูปที่มี descriptor ซ้ำ/คล้ายกับนักเรียนคนอื่นมาก จะไม่ถูกใช้ตัดสินชื่อ
+    if(ambiguousReferenceIds.has(ref.id))continue;
+    const distance=faceApi.euclideanDistance(descriptor,ref.descriptor);
+    if(!Number.isFinite(distance))continue;
+    const candidate={id:ref.id,distance:distance};
+    if(!best||distance<best.distance){
+      second=best;
+      best=candidate;
+    }else if(!second||distance<second.distance){
+      second=candidate;
+    }
+  }
+  if(!best)return null;
   const margin=second?second.distance-best.distance:1;
-  return {id:best.id,distance:best.distance,margin:margin,accepted:best.distance<=matchThreshold&&margin>=MATCH_MIN_MARGIN};
+  return {
+    id:best.id,
+    distance:best.distance,
+    margin:margin,
+    accepted:best.distance<=matchThreshold&&margin>=MATCH_MIN_MARGIN
+  };
 }
 function updateVoiceControls(){
   const toggle=$('voiceToggleBtn');
@@ -617,7 +639,7 @@ async function detectionTick(){
       const fd=detection&&detection.detection;
       const box=fd&&(fd.box||fd._box);
       const score=Number(fd&&fd.score||0);
-      if(!box||!Number.isFinite(Number(box.x))||score<0.30||Number(box.width)<35||Number(box.height)<35){
+      if(!box||!Number.isFinite(Number(box.x))||score<0.25||Number(box.width)<30||Number(box.height)<30){
         overlays.push({detection,label:'ใบหน้าไม่ชัด · ขยับเข้าใกล้กล้อง',candidate:true});
         return;
       }
@@ -658,15 +680,24 @@ async function detectionTick(){
       }
       let state=candidateStates.get(id);
       if(state&&(now-state.last)<=MATCH_MAX_GAP_MS){
-        state.hits++;state.last=now;state.distances.push(best.distance);
+        state.hits++;
+        state.last=now;
+        state.distances.push(best.distance);
+        state.margins.push(best.margin);
         if(state.distances.length>MATCH_REQUIRED_HITS)state.distances.shift();
+        if(state.margins.length>MATCH_REQUIRED_HITS)state.margins.shift();
       }else{
-        state={id:id,hits:1,last:now,distances:[best.distance]};
+        state={id:id,hits:1,last:now,distances:[best.distance],margins:[best.margin]};
       }
       candidateStates.set(id,state);
-      const mean=state.distances.reduce((sum,value)=>sum+value,0)/state.distances.length;
-      if(state.hits>=MATCH_REQUIRED_HITS&&state.distances.length>=MATCH_REQUIRED_HITS&&mean<=matchThreshold-0.01){
-        addRecognized(id,mean,best.margin,state.hits);
+      const meanDistance=state.distances.reduce((sum,value)=>sum+value,0)/state.distances.length;
+      const meanMargin=state.margins.reduce((sum,value)=>sum+value,0)/state.margins.length;
+      if(state.hits>=MATCH_REQUIRED_HITS&&
+         state.distances.length>=MATCH_REQUIRED_HITS&&
+         state.margins.length>=MATCH_REQUIRED_HITS&&
+         meanDistance<=matchThreshold-0.01&&
+         meanMargin>=MATCH_MIN_MARGIN){
+        addRecognized(id,meanDistance,meanMargin,state.hits);
         overlays.push({detection,student:student,candidate:false});
         candidateStates.delete(id);
         newlyMatched++;
